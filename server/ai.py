@@ -5,6 +5,8 @@
 """
 import logging
 import os
+import threading
+import time
 from typing import Any
 
 import anthropic
@@ -27,6 +29,20 @@ MODEL = os.getenv("BEDROCK_MODEL", "anthropic.claude-opus-5-5")
 MODE = os.getenv("AI_MODE", "auto")  # auto | bedrock | mock
 
 _client: anthropic.AnthropicBedrockMantle | None = None
+
+# 主辦單位規定 Bedrock 每秒最多 1 個請求。所有呼叫排隊，兩次呼叫的開始時間至少相隔這麼多秒。
+MIN_INTERVAL = float(os.getenv("BEDROCK_MIN_INTERVAL", "1.2"))
+_rate_lock = threading.Lock()
+_last_call = 0.0
+
+
+def _wait_turn() -> None:
+    global _last_call
+    with _rate_lock:
+        wait = _last_call + MIN_INTERVAL - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _last_call = time.monotonic()
 
 
 def ai_enabled() -> bool:
@@ -51,7 +67,7 @@ def _get_client() -> anthropic.AnthropicBedrockMantle:
             aws_session_token=os.getenv("AWS_SESSION_TOKEN"),
             aws_profile=os.getenv("AWS_PROFILE"),
             timeout=90.0,
-            max_retries=1,
+            max_retries=0,  # 不自動重試（重試會超過每秒 1 次的限制），失敗就改用示範結果
         )
     return _client
 
@@ -86,6 +102,7 @@ def _image_blocks(images: list[str]) -> list[dict]:
 
 
 def _call(schema, system: str, content: list[dict], effort: str = "low"):
+    _wait_turn()
     resp = _get_client().messages.parse(
         model=MODEL,
         max_tokens=16000,
