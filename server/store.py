@@ -1,0 +1,236 @@
+"""交易資料與狀態流程（保管帳戶、撥款、退款都是模擬的）。
+
+狀態：
+  pending_seller 待賣家同意 → awaiting_payment 待付款 → funded 保管中 → shipped 已出貨
+  → released 已撥款給賣家
+  任何保管中／已出貨的交易可以進 disputed 爭議處理中，由銀行人員決定 released 或 refunded。
+  funded 超過出貨期限沒出貨 → refunded 已退款給買家。
+"""
+import json
+import random
+import re
+import secrets
+import threading
+from datetime import datetime, timedelta
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parent.parent / "data"
+TRADES_FILE = DATA / "trades.json"
+
+STATUS_LABEL = {
+    "pending_seller": "待賣家同意",
+    "awaiting_payment": "待買家付款",
+    "funded": "銀行保管中",
+    "shipped": "已出貨，待買家確認",
+    "released": "已撥款給賣家",
+    "disputed": "爭議處理中",
+    "refunded": "已退款給買家",
+}
+
+# 依 AI 判斷的風險等級決定保管規則：越危險，確認期越長，必要時要求身分驗證。
+POLICY = {
+    "低": {"ship_days": 3, "confirm_days": 3, "id_verify": False},
+    "中": {"ship_days": 5, "confirm_days": 5, "id_verify": False},
+    "高": {"ship_days": 5, "confirm_days": 7, "id_verify": True},
+}
+
+_lock = threading.Lock()
+_trades: dict[str, dict] = {}
+
+
+def _now() -> str:
+    return datetime.now().strftime("%m/%d %H:%M")
+
+
+def _load() -> None:
+    if TRADES_FILE.exists():
+        try:
+            _trades.update(json.loads(TRADES_FILE.read_text("utf-8")))
+        except (json.JSONDecodeError, OSError):
+            pass
+
+
+def _save() -> None:
+    TRADES_FILE.write_text(json.dumps(_trades, ensure_ascii=False, indent=1), "utf-8")
+
+
+_load()
+
+_alert = json.loads((DATA / "alert_accounts.json").read_text("utf-8"))
+ALERT_ACCOUNTS = {re.sub(r"\D", "", a["account"]): a for a in _alert["accounts"]}
+
+
+def check_account(account: str) -> dict:
+    """比對（模擬的）警示帳戶名單。實際上線時由銀行端查詢。"""
+    digits = re.sub(r"\D", "", account or "")
+    if not digits:
+        return {"checked": False}
+    hit = ALERT_ACCOUNTS.get(digits) or next(
+        (v for k, v in ALERT_ACCOUNTS.items() if len(digits) >= 10 and (k.endswith(digits) or digits.endswith(k))), None)
+    if hit:
+        return {"checked": True, "alert": True, "account": account,
+                "message": f"這個帳戶在警示帳戶名單上（{hit['reason']}），請不要匯款。"}
+    return {"checked": True, "alert": False, "account": account,
+            "message": "這個帳戶不在警示名單上。但不在名單上不代表安全，仍建議用價金保管。"}
+
+
+def _virtual_account() -> str:
+    # 華南銀行代號 008；帳號是隨機產生的模擬虛擬帳號
+    n = "".join(random.choice("0123456789") for _ in range(14))
+    return f"(008) {n[:4]} {n[4:8]} {n[8:12]} {n[12:]}"
+
+
+def _event(t: dict, who: str, text: str) -> None:
+    t["events"].append({"time": _now(), "who": who, "text": text})
+
+
+def _out(t: dict) -> dict:
+    t["status_label"] = STATUS_LABEL[t["status"]]
+    return t
+
+
+def create(deal: dict, scan: dict | None, listing_images: list[str]) -> dict:
+    risk = (scan or {}).get("risk_level") or "中"
+    policy = POLICY[risk]
+    tid = secrets.token_hex(3).upper()
+    t = {
+        "id": tid,
+        "created_at": _now(),
+        "item": deal.get("item") or "未命名商品",
+        "price": int(deal.get("price") or 0),
+        "delivery": deal.get("delivery") or "未提到",
+        "seller_name": deal.get("seller_name") or "",
+        "buyer_name": deal.get("buyer_name") or "",
+        "condition": deal.get("condition") or "",
+        "notes": deal.get("notes") or "",
+        "risk_level": risk,
+        "risk_score": (scan or {}).get("risk_score"),
+        "risk_summary": (scan or {}).get("summary") or "",
+        "policy": policy,
+        "virtual_account": _virtual_account(),
+        "status": "pending_seller",
+        "listing_images": listing_images[:2],
+        "payout_check": None,
+        "shipping": None,
+        "received_check": None,
+        "dispute": None,
+        "events": [],
+    }
+    _event(t, "買家", f"建立保管交易：{t['item']}，{t['price']:,} 元")
+    _event(t, "系統", f"AI 風險等級「{risk}」→ 出貨期限 {policy['ship_days']} 天、"
+                    f"收貨確認期 {policy['confirm_days']} 天" + ("、賣家需完成身分驗證" if policy["id_verify"] else ""))
+    with _lock:
+        _trades[tid] = t
+        _save()
+    return _out(t)
+
+
+def get(tid: str) -> dict | None:
+    t = _trades.get(tid.upper())
+    return _out(t) if t else None
+
+
+def all_trades() -> list[dict]:
+    return [_out(t) for t in sorted(_trades.values(), key=lambda x: x["created_at"], reverse=True)]
+
+
+class FlowError(Exception):
+    pass
+
+
+def _need(t: dict, *statuses: str) -> None:
+    if t["status"] not in statuses:
+        raise FlowError(f"目前狀態是「{STATUS_LABEL[t['status']]}」，不能做這個動作")
+
+
+def update(tid: str, fn) -> dict:
+    with _lock:
+        t = _trades.get(tid.upper())
+        if not t:
+            raise FlowError("找不到這筆交易")
+        fn(t)
+        _save()
+        return _out(t)
+
+
+def seller_accept(t: dict, payout_account: str, id_verified: bool) -> None:
+    _need(t, "pending_seller")
+    check = check_account(payout_account)
+    t["payout_check"] = check
+    if not check.get("checked"):
+        raise FlowError("請填寫收款帳戶")
+    if check["alert"]:
+        _event(t, "系統", "賣家填的收款帳戶在警示名單上，交易已暫停")
+        raise FlowError(check["message"])
+    if t["policy"]["id_verify"] and not id_verified:
+        raise FlowError("這筆交易風險較高，賣家需要先完成身分驗證")
+    t["status"] = "awaiting_payment"
+    _event(t, "賣家", "同意用價金保管交易，收款帳戶已通過警示帳戶比對"
+                    + ("，已完成身分驗證" if id_verified else ""))
+
+
+def pay(t: dict) -> None:
+    _need(t, "awaiting_payment")
+    t["status"] = "funded"
+    t["funded_at"] = _now()
+    t["ship_deadline"] = (datetime.now() + timedelta(days=t["policy"]["ship_days"])).strftime("%m/%d")
+    _event(t, "銀行", f"收到買家轉帳 {t['price']:,} 元，款項保管中；賣家請在 {t['ship_deadline']} 前出貨")
+
+
+def ship(t: dict, tracking_no: str, carrier: str, receipt_ai: dict | None) -> None:
+    _need(t, "funded")
+    t["status"] = "shipped"
+    t["shipping"] = {"tracking_no": tracking_no, "carrier": carrier, "receipt_ai": receipt_ai}
+    t["confirm_deadline"] = (datetime.now() + timedelta(days=t["policy"]["confirm_days"])).strftime("%m/%d")
+    if t["delivery"] == "面交":
+        _event(t, "賣家", "已面交商品")
+    else:
+        _event(t, "賣家", f"已出貨：{carrier or '物流'} {tracking_no}")
+    _event(t, "系統", f"買家請在 {t['confirm_deadline']} 前確認收貨，期限內沒提出問題會自動撥款")
+
+
+def confirm(t: dict) -> None:
+    _need(t, "shipped")
+    t["status"] = "released"
+    _event(t, "買家", "確認收貨")
+    _event(t, "銀行", f"已撥款 {t['price']:,} 元到賣家帳戶")
+
+
+def open_dispute(t: dict, reason: str, text: str, images: list[str]) -> None:
+    _need(t, "funded", "shipped")
+    t["status"] = "disputed"
+    t["dispute"] = {"reason": reason, "buyer_text": text, "seller_text": "", "images": images[:2],
+                    "ai_summary": None, "resolution": None}
+    _event(t, "買家", f"提出問題：{reason}。{text}")
+    _event(t, "銀行", "款項暫停撥出，繼續保管，等待人員處理")
+
+
+def seller_reply(t: dict, text: str) -> None:
+    _need(t, "disputed")
+    t["dispute"]["seller_text"] = text
+    _event(t, "賣家", f"回應：{text}")
+
+
+def resolve(t: dict, outcome: str, note: str) -> None:
+    _need(t, "disputed")
+    if outcome == "release":
+        t["status"] = "released"
+        _event(t, "銀行", f"人員判定撥款給賣家 {t['price']:,} 元。{note}")
+    else:
+        t["status"] = "refunded"
+        _event(t, "銀行", f"人員判定退款給買家 {t['price']:,} 元。{note}")
+    t["dispute"]["resolution"] = outcome
+
+
+def simulate_deadline(t: dict) -> None:
+    """Demo 用：模擬期限到了。"""
+    if t["status"] == "funded":
+        t["status"] = "refunded"
+        _event(t, "系統", "賣家超過出貨期限沒有出貨")
+        _event(t, "銀行", f"已自動退款 {t['price']:,} 元給買家")
+    elif t["status"] == "shipped":
+        t["status"] = "released"
+        _event(t, "系統", "收貨確認期限到了，買家沒有提出問題")
+        _event(t, "銀行", f"已自動撥款 {t['price']:,} 元給賣家")
+    else:
+        raise FlowError("這個狀態沒有期限可以模擬")
