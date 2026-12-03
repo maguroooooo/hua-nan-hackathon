@@ -340,20 +340,20 @@ function renderAction(t, role, link) {
         <label>寄件編號</label><input id="tracking" placeholder="例：9071-2345-6789">`}
       <button class="btn primary block" id="ship">${meetup ? "已面交" : "送出出貨資料"}</button>
     </div>`;
-    let receiptAI = null;
     bindUpload("receipt", async (imgs) => {
       if (!imgs.length) return;
       $("#receipt-out").innerHTML = `<p class="small"><span class="loading"></span> AI 正在讀寄件單…</p>`;
       try {
         const r = await api(`/trades/${t.id}/read-receipt`, { receipt_image: imgs[0] });
-        receiptAI = r.receipt;
         $("#carrier").value = r.receipt.carrier;
         $("#tracking").value = r.receipt.tracking_no;
-        $("#receipt-out").innerHTML = `<div class="msg" style="margin-top:8px">${r.receipt.readable ? "已讀出寄件資料，請確認下方欄位。" : "看不出這是寄件單據，請重拍或手動填寫。"}${r.receipt.note ? "<br>" + esc(r.receipt.note) : ""}</div><div style="margin-top:4px">${aiTag(r)}</div>`;
+        $("#receipt-out").innerHTML = `<div class="msg" style="margin-top:8px">${r.receipt.readable ? "已讀出寄件資料，請確認下方欄位。" : "看不出這是寄件單據，請重拍或手動填寫。"}${r.receipt.note ? "<br>" + esc(r.receipt.note) : ""}</div>
+          ${r.receipt.suspicious ? `<div class="alert-box warn">這張單據有些地方需要確認。送出後會由銀行人員再確認，撥款可能會比較慢。</div>` : ""}
+          <div style="margin-top:4px">${aiTag(r)}</div>`;
       } catch (err) { $("#receipt-out").innerHTML = `<p class="small" style="color:var(--high)">${esc(err.message)}</p>`; }
     }, 1);
     $("#ship").addEventListener("click", (e) => busy(e.currentTarget, "送出中…", async () => {
-      await api(`/trades/${t.id}/ship`, { tracking_no: $("#tracking")?.value || "", carrier: $("#carrier")?.value || "", receipt_ai: receiptAI });
+      await api(`/trades/${t.id}/ship`, { tracking_no: $("#tracking")?.value || "", carrier: $("#carrier")?.value || "" });
       reload(t, role);
     }));
     return;
@@ -373,7 +373,9 @@ function renderAction(t, role, link) {
     box.innerHTML = `<div class="card">
       <h2>收到商品了嗎？</h2>
       ${t.shipping?.tracking_no ? `<p class="small">${esc(t.shipping.carrier)} ${esc(t.shipping.tracking_no)}</p>` : ""}
-      <p class="small">請在 <b>${esc(t.confirm_deadline)}</b> 前確認，期限內沒提出問題會自動撥款給賣家。</p>
+      ${shipFlags(t) ? `<div class="alert-box warn"><b>⚠️ 寄件單據有疑點</b>${shipFlags(t)}
+        收到商品前先不要確認收貨。期限到了也<b>不會自動撥款</b>，會交給銀行人員確認。</div>`
+      : `<p class="small">請在 <b>${esc(t.confirm_deadline)}</b> 前確認，期限內沒提出問題會自動撥款給賣家。</p>`}
       <h3>✦ 讓 AI 比對收到的商品</h3>
       <p class="small muted">拍下收到的商品，AI 會跟刊登時的描述${t.listing_images.length ? "和照片" : ""}比對。</p>
       ${uploadField("recv", "上傳收貨照片", true)}
@@ -403,7 +405,9 @@ function renderAction(t, role, link) {
   }
   if (S === "shipped") {
     box.innerHTML = `<div class="card"><h2>已出貨，等買家確認</h2>
-      <p class="small">買家確認收貨、或 <b>${esc(t.confirm_deadline)}</b> 前沒提出問題，錢會自動撥到你的帳戶。</p></div>`;
+      ${t.shipping?.suspicious
+        ? `<p class="small">寄件資料需要銀行人員確認。買家確認收貨後就會撥款；如果買家到 <b>${esc(t.confirm_deadline)}</b> 都沒確認，會由銀行人員確認後再處理。</p>`
+        : `<p class="small">買家確認收貨、或 <b>${esc(t.confirm_deadline)}</b> 前沒提出問題，錢會自動撥到你的帳戶。</p>`}</div>`;
     return;
   }
   if (S === "disputed") {
@@ -411,7 +415,7 @@ function renderAction(t, role, link) {
     box.innerHTML = `<div class="card">
       <h2>爭議處理中</h2>
       <p class="small">錢繼續由銀行保管，雙方都拿不到，直到銀行人員看完雙方說法後處理。</p>
-      <div class="msg"><b>買家：</b>${esc(d.reason)}。${esc(d.buyer_text)}${d.seller_text ? `\n<b>賣家：</b>${esc(d.seller_text)}` : ""}</div>
+      <div class="msg"><b>${esc(d.by || "買家")}：</b>${esc(d.reason)}。${esc(d.buyer_text)}${d.seller_text ? `\n<b>賣家：</b>${esc(d.seller_text)}` : ""}</div>
       ${!isBuyer && !d.seller_text ? `<label>你的說明</label><textarea id="reply" style="min-height:80px" placeholder="例：寄出前有拍照，商品是完整的"></textarea>
         <button class="btn primary block" id="reply-btn">送出說明</button>` : ""}
     </div>`;
@@ -429,6 +433,12 @@ function renderAction(t, role, link) {
   if (S === "refunded") {
     box.innerHTML = `<div class="card center"><div style="font-size:40px">↩️</div><h2>已退款給買家</h2><p class="small">$${money(t.price)} 已退回買家。</p></div>`;
   }
+}
+
+// 寄件單據的疑點清單（AI 判斷＋銀行比對），只給買家和銀行看
+function shipFlags(t) {
+  const f = t.shipping?.flags || [];
+  return f.length ? `<ul class="clean">${f.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
 }
 
 function bindDispute(t, role) {
@@ -476,7 +486,7 @@ async function renderOps(openId) {
     <div class="card"><h2>所有交易</h2>${list.length ? list.map((t) => `
       <a class="list-item" href="#/t/${t.id}?as=buyer">
         <div style="flex:1"><b>${esc(t.item)}</b><div class="small muted">$${money(t.price)}｜${t.id}</div></div>
-        <span class="badge ${levelClass(t.risk_level)}">${t.risk_level}</span><span class="badge status">${esc(t.status_label)}</span></a>`).join("") : `<p class="muted">還沒有交易</p>`}</div>`;
+        <span class="badge ${levelClass(t.risk_level)}">${t.risk_level}</span>${t.shipping?.suspicious && t.status === "shipped" ? `<span class="badge mid">單據疑點</span>` : ""}<span class="badge status">${esc(t.status_label)}</span></a>`).join("") : `<p class="muted">還沒有交易</p>`}</div>`;
   view.querySelectorAll("[data-resolve]").forEach((b) => b.addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
     const [id, outcome] = b.dataset.resolve.split(":");
     const note = $(`#note-${id}`).value;
@@ -489,7 +499,8 @@ async function renderOps(openId) {
 function disputeCard(t) {
   const d = t.dispute, s = d.ai_summary;
   return `<div class="card ai-card">
-    <div class="row"><span class="badge high">爭議</span><b>${esc(t.item)}</b><span class="spacer"></span><b>$${money(t.price)}</b></div>
+    <div class="row"><span class="badge high">${d.by === "系統" ? "寄件單疑點" : "爭議"}</span><b>${esc(t.item)}</b><span class="spacer"></span><b>$${money(t.price)}</b></div>
+    ${shipFlags(t) ? `<div class="alert-box warn"><b>寄件單據疑點</b>${shipFlags(t)}</div>` : ""}
     ${s ? `
       <div class="row" style="margin-top:10px"><h2 style="margin:0">✦ AI 爭議整理</h2><span class="spacer"></span>${aiTag(s)}</div>
       <h3>事件經過</h3><ul class="clean">${s.timeline.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>

@@ -7,6 +7,7 @@ import logging
 import os
 import threading
 import time
+from datetime import datetime
 from typing import Any
 
 import anthropic
@@ -191,9 +192,20 @@ def read_receipt(image: str, trade: dict) -> tuple[dict, dict]:
 
 你的任務：讀取賣家上傳的寄件單據照片（超商寄件單、宅配託運單、郵局掛號收據等），
 找出物流業者、寄件編號、寄件日期。看不清楚就填空字串，不要猜。
-另外留意收件人姓名或品項是否跟交易資料明顯不符。"""
+
+同時檢查這張單據有沒有詐騙跡象。保管交易中，賣家可能用假單據讓期限到了自動撥款，常見手法：
+- 根本不是寄件單（隨手寫的紙、別的收據、網路上的圖、螢幕翻拍）
+- 修圖痕跡：編號或日期字型、大小、對齊跟其他字不一致，關鍵欄位被塗抹、模糊或貼上
+- 寄件日期早於買家付款日，或是未來的日期
+- 收件人姓名明顯不是買家、寄件內容寫的品項跟交易不符
+- 物流方式跟交易約定的寄送方式不符
+只有找得到具體跡象才判定 suspicious = true，每個跡象寫進 red_flags，要說清楚看到什麼。
+照片模糊看不清楚不算可疑，在 note 裡請賣家重拍即可。"""
     content = _image_blocks([image])
-    content.append({"type": "text", "text": f"交易資料：品項 {trade['item']}，買家暱稱 {trade.get('buyer_name') or '未提供'}"})
+    content.append({"type": "text", "text": (
+        f"交易資料：品項 {trade['item']}，金額 {trade['price']} 元，"
+        f"約定寄送方式 {trade['delivery']}，買家暱稱 {trade.get('buyer_name') or '未提供'}，"
+        f"買家付款時間 {trade.get('funded_at') or '未知'}，今天 {datetime.now():%Y/%m/%d}")})
     return _run("read_receipt", ReceiptRead, system, content, mockai.read_receipt)
 
 
@@ -232,7 +244,8 @@ def summarize_dispute(trade: dict) -> tuple[dict, dict]:
         f"品項：{trade['item']}，金額 {trade['price']} 元，寄送方式 {trade['delivery']}\n"
         f"寄件資料：{trade.get('shipping') or '無'}\n"
         f"收貨 AI 比對：{trade.get('received_check') or '無'}\n"
-        f"買家說法：{d.get('buyer_text', '')}\n"
+        f"爭議原因（由{d.get('by', '買家')}提出）：{d.get('reason', '')}\n"
+        f"買家說法：{d.get('buyer_text') or '無'}\n"
         f"賣家說法：{d.get('seller_text') or '賣家尚未回應'}\n"
         f"交易紀錄：\n{events}"
     )

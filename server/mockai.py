@@ -3,6 +3,7 @@
 只用關鍵字判斷，效果遠不如真的 AI；目的是在沒有 AWS 金鑰、或 AI 服務暫時出問題時，
 畫面和流程仍然可以完整展示。
 """
+import random
 import re
 
 from .schemas import (
@@ -118,8 +119,10 @@ def draft_invite(trade: dict, role: str) -> InviteMessage:
 
 
 def read_receipt() -> ReceiptRead:
-    return ReceiptRead(readable=True, carrier="（示範）黑貓宅急便", tracking_no="9071-2345-6789",
-                       ship_date="", note="示範模式沒有真的讀取照片，請手動確認寄件編號。")
+    n = "".join(random.choice("0123456789") for _ in range(12))
+    return ReceiptRead(readable=True, carrier="（示範）黑貓宅急便", tracking_no=f"{n[:4]}-{n[4:8]}-{n[8:]}",
+                       ship_date="", note="示範模式沒有真的讀取照片，請手動確認寄件編號。",
+                       suspicious=False, red_flags=[])
 
 
 def check_received(trade: dict, images: list[str], note: str) -> ReceivedCheck:

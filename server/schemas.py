@@ -41,7 +41,9 @@ class ReceiptRead(BaseModel):
     carrier: str = Field(description="物流業者，看不出來填空字串")
     tracking_no: str = Field(description="寄件／追蹤編號，看不出來填空字串")
     ship_date: str = Field(description="寄件日期，看不出來填空字串")
-    note: str = Field(description="一句話說明，例如收件人姓名是否與交易相符")
+    note: str = Field(description="一句話說明讀到什麼，例如收件人姓名是否與交易相符")
+    suspicious: bool = Field(description="這張單據是否有具體的可疑之處（只有找得到具體跡象才填 true）")
+    red_flags: list[str] = Field(description="每個可疑之處一句話，要具體指出看到什麼；沒有就空陣列")
 
 
 class ReceivedCheck(BaseModel):

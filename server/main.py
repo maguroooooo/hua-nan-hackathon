@@ -59,7 +59,6 @@ class ShipIn(BaseModel):
     tracking_no: str = ""
     carrier: str = ""
     receipt_image: str = ""
-    receipt_ai: dict | None = None
 
 
 class ReceivedIn(BaseModel):
@@ -172,8 +171,13 @@ def pay(tid: str):
 def read_receipt(tid: str, body: ShipIn):
     if not body.receipt_image:
         raise HTTPException(400, "請上傳寄件單據照片")
+    if _trade(tid)["status"] != "funded":
+        raise HTTPException(400, "現在不是出貨階段")
     result, meta = ai.read_receipt(body.receipt_image, _trade(tid))
-    return {"receipt": result, **meta}
+    _flow(tid, lambda t: store.record_receipt(t, {**result, "ai_used": meta["ai_used"]}))
+    # 可疑細節只給買家和銀行看，不回給賣家，避免騙子一直換單據試到過關
+    seller_view = {k: v for k, v in result.items() if k != "red_flags"}
+    return {"receipt": seller_view, **meta}
 
 
 @app.post("/api/trades/{tid}/ship")
@@ -181,7 +185,7 @@ def ship(tid: str, body: ShipIn):
     t = _trade(tid)
     if t["delivery"] != "面交" and not body.tracking_no.strip():
         raise HTTPException(400, "請填寫寄件編號，或上傳寄件單據讓 AI 讀取")
-    return _flow(tid, lambda t: store.ship(t, body.tracking_no.strip(), body.carrier.strip(), body.receipt_ai))
+    return _flow(tid, lambda t: store.ship(t, body.tracking_no.strip(), body.carrier.strip()))
 
 
 @app.post("/api/trades/{tid}/check-received")
@@ -228,7 +232,10 @@ def resolve(tid: str, body: ResolveIn):
 
 @app.post("/api/trades/{tid}/simulate-deadline")
 def simulate_deadline(tid: str):
-    return _flow(tid, store.simulate_deadline)
+    t = _flow(tid, store.simulate_deadline)
+    if t["status"] == "disputed":  # 寄件單有疑點，轉人工：請 AI 先整理給銀行人員
+        return _summarize(tid)
+    return t
 
 
 @app.post("/api/trades/{tid}/ask")

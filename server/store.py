@@ -177,16 +177,54 @@ def pay(t: dict) -> None:
     _event(t, "銀行", f"收到買家轉帳 {t['price']:,} 元，款項保管中；賣家請在 {t['ship_deadline']} 前出貨")
 
 
-def ship(t: dict, tracking_no: str, carrier: str, receipt_ai: dict | None) -> None:
+def _norm_tracking(no: str) -> str:
+    return re.sub(r"[^0-9A-Za-z]", "", no or "").upper()
+
+
+def tracking_used_by(tracking_no: str, exclude_tid: str = "") -> list[str]:
+    """銀行端比對：這個寄件編號有沒有用在別筆交易。騙子常拿同一張收據重複使用。"""
+    key = _norm_tracking(tracking_no)
+    if len(key) < 6:
+        return []
+    return [x["id"] for x in _trades.values()
+            if x["id"] != exclude_tid.upper() and x.get("shipping")
+            and _norm_tracking(x["shipping"].get("tracking_no")) == key]
+
+
+def record_receipt(t: dict, result: dict) -> None:
+    """AI 讀寄件單的結果存在後端（不信任前端傳回來的結果）。每次讀取都留紀錄，換單據重讀也看得到。"""
     _need(t, "funded")
+    t.setdefault("receipt_reads", []).append({**result, "time": _now()})
+
+
+def ship(t: dict, tracking_no: str, carrier: str) -> None:
+    _need(t, "funded")
+    reads = t.get("receipt_reads") or []
+    receipt_ai = reads[-1] if reads else None
+    flags: list[str] = []
+    for r in reads:
+        if r.get("suspicious"):
+            flags += [f"AI：{x}" for x in r.get("red_flags") or []] or ["AI：寄件單據有可疑之處"]
+    if len(reads) >= 3:
+        flags.append(f"賣家上傳了 {len(reads)} 次不同的寄件單據")
+    dup = tracking_used_by(tracking_no, t["id"])
+    if dup:
+        flags.append(f"銀行比對：這個寄件編號已經用在另一筆交易（{'、'.join(dup)}）")
+    flags = list(dict.fromkeys(flags))
     t["status"] = "shipped"
-    t["shipping"] = {"tracking_no": tracking_no, "carrier": carrier, "receipt_ai": receipt_ai}
+    t["shipping"] = {"tracking_no": tracking_no, "carrier": carrier, "receipt_ai": receipt_ai,
+                     "flags": flags, "suspicious": bool(flags)}
     t["confirm_deadline"] = (datetime.now() + timedelta(days=t["policy"]["confirm_days"])).strftime("%m/%d")
     if t["delivery"] == "面交":
         _event(t, "賣家", "已面交商品")
     else:
         _event(t, "賣家", f"已出貨：{carrier or '物流'} {tracking_no}")
-    _event(t, "系統", f"買家請在 {t['confirm_deadline']} 前確認收貨，期限內沒提出問題會自動撥款")
+    if flags:
+        # 交易紀錄雙方都看得到，只寫有疑點；細節（含別筆交易編號）只給買家和銀行看
+        _event(t, "銀行", "寄件單據有疑點，期限到了不會自動撥款，會交給銀行人員確認")
+        _event(t, "系統", f"買家請在 {t['confirm_deadline']} 前確認收貨，收到後請仔細檢查")
+    else:
+        _event(t, "系統", f"買家請在 {t['confirm_deadline']} 前確認收貨，期限內沒提出問題會自動撥款")
 
 
 def confirm(t: dict) -> None:
@@ -199,7 +237,7 @@ def confirm(t: dict) -> None:
 def open_dispute(t: dict, reason: str, text: str, images: list[str]) -> None:
     _need(t, "funded", "shipped")
     t["status"] = "disputed"
-    t["dispute"] = {"reason": reason, "buyer_text": text, "seller_text": "", "images": images[:2],
+    t["dispute"] = {"by": "買家", "reason": reason, "buyer_text": text, "seller_text": "", "images": images[:2],
                     "ai_summary": None, "resolution": None}
     _event(t, "買家", f"提出問題：{reason}。{text}")
     _event(t, "銀行", "款項暫停撥出，繼續保管，等待人員處理")
@@ -228,6 +266,12 @@ def simulate_deadline(t: dict) -> None:
         t["status"] = "refunded"
         _event(t, "系統", "賣家超過出貨期限沒有出貨")
         _event(t, "銀行", f"已自動退款 {t['price']:,} 元給買家")
+    elif t["status"] == "shipped" and (t.get("shipping") or {}).get("suspicious"):
+        t["status"] = "disputed"
+        t["dispute"] = {"by": "系統", "reason": "寄件單據有疑點，期限到了沒有自動撥款",
+                        "buyer_text": "", "seller_text": "", "images": [], "ai_summary": None, "resolution": None}
+        _event(t, "系統", "收貨確認期限到了，但寄件單據有疑點，不自動撥款")
+        _event(t, "銀行", "款項繼續保管，轉給銀行人員確認")
     elif t["status"] == "shipped":
         t["status"] = "released"
         _event(t, "系統", "收貨確認期限到了，買家沒有提出問題")
