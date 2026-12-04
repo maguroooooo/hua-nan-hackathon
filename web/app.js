@@ -303,7 +303,7 @@ function renderScanResult() {
       <div class="meter"><i style="width:${Math.max(4, s.risk_score)}%"></i></div>
       <p><b>${esc(s.summary)}</b></p>
       ${acct?.checked ? `<div class="alert-box ${acct.alert ? "bad" : "ok"}">🏦 銀行警示帳戶比對：${esc(acct.message)}</div>` : ""}
-      ${fast ? `<button class="btn primary block" id="to-escrow">${seller ? "產生付款連結 →" : "建立保管交易 →"}</button>
+      ${fast ? `<button class="btn go block" id="to-escrow">${seller ? "產生付款連結 →" : "建立保管交易 →"}</button>
         <p class="small" style="margin-top:8px">錢先放在華南銀行，${seller ? "買家付款後你就能確認錢已經進來，再出貨。" : "你收到貨確認沒問題才會撥給賣家。"}</p>` : ""}
     </div>
     ${s.info_mismatch?.length ? `<div class="card"><h2>⚠️ 你填的資料和對話對不上</h2><ul class="clean">${s.info_mismatch.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
