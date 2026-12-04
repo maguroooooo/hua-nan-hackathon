@@ -1191,7 +1191,7 @@ async function renderPay(id, method = "transfer") {
         <label for="pay-from">從你的華南銀行帳戶付款</label>
         <div class="select-wrap"><select id="pay-from">${state.hn.accounts.map((a, i) =>
           `<option value="${i}" ${a.default ? "selected" : ""}>${esc(a.label)}　${esc(a.account)}</option>`).join("")}</select></div>
-        <button class="btn go block" id="hn-pay">確認付款 $${money(t.price)}</button>
+        <button class="btn soft block" id="hn-pay">確認付款 $${money(t.price)}</button>
         <p class="small muted" style="margin-top:6px">在華南銀行 App 裡打開付款連結，就能直接選帳戶付款；實際付款會走 App 的安全驗證（例如臉部辨識）。用其他銀行的話，複製上面的帳號轉帳就好。</p>`
       : `<p class="small" style="margin-top:10px">複製上面的帳號，用任何銀行的 App、網銀或 ATM 轉帳都可以。這個帳號只用在這筆交易，金額要剛好 $${money(t.price)}。</p>`}`,
     qr: `
