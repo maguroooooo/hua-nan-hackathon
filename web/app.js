@@ -107,6 +107,92 @@ function dropField(id, title, hint, multiple = true) {
 
 // ---------------- 首頁：防詐檢查 ----------------
 
+// ---------------- 收款帳戶：用華南銀行登入（模擬）帶入常用帳號 ----------------
+// 只存在這台瀏覽器（localStorage），帳號都是編的示範資料
+
+const HN_KEY = "hn-demo-login";
+const HN_SEED = [
+  { label: "華南銀行 活期儲蓄", account: "008-1180-2233-4455", default: true },
+  { label: "華南銀行 薪轉戶", account: "008-1180-6677-8899", default: false },
+];
+
+function hnLoad() {
+  try { return JSON.parse(localStorage.getItem(HN_KEY)) || { loggedIn: false, accounts: [] }; } catch { return { loggedIn: false, accounts: [] }; }
+}
+function hnSave(h) {
+  try { localStorage.setItem(HN_KEY, JSON.stringify(h)); } catch { /* 無痕模式存不了也沒關係 */ }
+}
+state.hn = hnLoad();
+let hnHook = null;  // 登入狀態改變時，目前頁面要更新的地方
+
+function payoutField(id) {
+  const h = state.hn;
+  if (!h.loggedIn) {
+    return `<div id="${id}-wrap">
+      <label for="${id}">你的收款帳戶（銀行代號-帳號）</label>
+      <input id="${id}" inputmode="numeric" placeholder="例：008-123456789012">
+      <button type="button" class="btn soft small" style="margin-top:8px" data-hn-login>🏦 用華南銀行帳號登入，帶入常用帳號</button>
+    </div>`;
+  }
+  return `<div id="${id}-wrap">
+    <div class="row" style="margin-top:12px"><span class="field-title" style="margin:0">收款帳戶</span><span class="spacer"></span>
+      <span class="small muted">已用華南銀行登入（模擬）｜<button type="button" class="linklike" data-hn-logout>登出</button></span></div>
+    <div class="acct-list">
+      ${h.accounts.map((a, i) => `<label class="acct-opt"><input type="radio" name="${id}" value="${i}" ${a.default ? "checked" : ""}>
+        <span><b>${esc(a.label)}</b>${a.default ? ` <span class="badge status">預設</span>` : ""}<br><span class="small muted">${esc(a.account)}</span></span></label>`).join("")}
+      <label class="acct-opt"><input type="radio" name="${id}" value="new" ${h.accounts.length ? "" : "checked"}><span><b>＋ 新增常用帳號</b></span></label>
+    </div>
+    <div id="${id}-new" class="acct-new" ${h.accounts.length ? "hidden" : ""}>
+      <label for="${id}-label">帳戶名稱</label><input id="${id}-label" placeholder="例：郵局帳戶">
+      <label for="${id}-acct">銀行代號-帳號</label><input id="${id}-acct" inputmode="numeric" placeholder="例：700-0001112223334">
+      <label class="check"><input type="checkbox" id="${id}-keep" checked> 存成常用帳號</label>
+      <label class="check"><input type="checkbox" id="${id}-def"> 設為預設</label>
+    </div>
+  </div>`;
+}
+
+function bindPayout(id) {
+  const wrap = $(`#${id}-wrap`);
+  if (!wrap) return;
+  const redraw = () => { wrap.outerHTML = payoutField(id); bindPayout(id); };
+  wrap.querySelector("[data-hn-login]")?.addEventListener("click", () => {
+    const h = state.hn;
+    h.loggedIn = true;
+    if (!h.accounts.length) h.accounts = HN_SEED.map((a) => ({ ...a }));
+    hnSave(h); redraw(); toast("已用華南銀行帳號登入（模擬）"); hnHook?.();
+  });
+  wrap.querySelector("[data-hn-logout]")?.addEventListener("click", () => { state.hn.loggedIn = false; hnSave(state.hn); redraw(); hnHook?.(); });
+  wrap.querySelectorAll(`input[name="${id}"]`).forEach((r) => r.addEventListener("change", () => {
+    $(`#${id}-new`).hidden = r.value !== "new" || !r.checked;
+  }));
+}
+
+// 高風險交易要身分驗證：用華南銀行登入就算完成
+function idvField(need, id) {
+  if (!need) return "";
+  return state.hn.loggedIn ? `<p class="small" style="color:var(--low);margin-top:8px">✓ 已用華南銀行帳號登入，視為完成身分驗證</p>`
+    : `<label class="check"><input type="checkbox" id="${id}"> 我已完成身分驗證（Demo 模擬）</label>
+       <p class="small" style="color:var(--high)">這筆交易 AI 判斷風險較高，需要先完成身分驗證；用華南銀行帳號登入就算完成。</p>`;
+}
+
+// 讀出選到的收款帳戶；新增的帳號照勾選存成常用帳號
+function readPayout(id) {
+  const h = state.hn;
+  if (!h.loggedIn) return ($(`#${id}`)?.value || "").trim();
+  const pick = document.querySelector(`input[name="${id}"]:checked`)?.value;
+  if (pick === undefined) return "";
+  if (pick !== "new") return h.accounts[Number(pick)]?.account || "";
+  const account = $(`#${id}-acct`).value.trim();
+  if (!account) return "";
+  if ($(`#${id}-keep`).checked) {
+    const def = $(`#${id}-def`).checked || !h.accounts.length;
+    if (def) h.accounts.forEach((a) => (a.default = false));
+    h.accounts.push({ label: $(`#${id}-label`).value.trim() || "常用帳號", account, default: def });
+    hnSave(h);
+  }
+  return account;
+}
+
 // ---------------- 上傳對話後自動填基本資料（請使用者自己檢查） ----------------
 
 const convKey = () => `${state.text.trim()}|${state.images.length}|${state.images.map((x) => x.length).join(",")}`;
@@ -429,13 +515,14 @@ function renderNew() {
         <li>收款帳戶會先比對銀行警示帳戶名單</li>
       </ul>
       ${state.role === "seller" ? `
-        <label for="f-payout">你的收款帳戶（銀行代號-帳號）</label>
-        <input id="f-payout" inputmode="numeric" placeholder="例：008-123456789012">
-        ${idv ? `<label class="check"><input type="checkbox" id="f-idv"> 我已完成身分驗證（Demo 模擬）</label>` : ""}
+        ${payoutField("f-payout")}
+        <div id="f-idv-wrap">${idvField(idv, "f-idv")}</div>
         <p class="small muted" style="margin-top:6px">收款帳戶會先比對銀行警示帳戶名單。建立後就會產生付款連結，傳給買家就能付款。</p>` : ""}
       <button class="btn primary block" id="create">${state.role === "seller" ? "建立交易，產生付款連結" : "建立保管交易"}</button>
     </div>`;
   bindUpload("listing", (imgs) => (state.listingImages = imgs), 2, state.listingImages);
+  bindPayout("f-payout");
+  hnHook = () => { const w = $("#f-idv-wrap"); if (w) w.innerHTML = idvField(idv, "f-idv"); };
   $("#create").addEventListener("click", (e) => busy(e.currentTarget, "建立中…", async () => {
     const deal = {
       item: $("#f-item").value.trim(), price: Number($("#f-price").value || 0), delivery: $("#f-delivery").value,
@@ -443,13 +530,13 @@ function renderNew() {
       condition: $("#f-cond").value.trim(), notes: $("#f-notes").value.trim(),
     };
     if (!deal.item || deal.price <= 0) throw new Error("請填寫品項和金額");
-    const payout = $("#f-payout")?.value.trim() || "";
+    const payout = state.role === "seller" ? readPayout("f-payout") : "";
     if (state.role === "seller" && !payout) throw new Error("請填寫你的收款帳戶");
     const t = await api("/trades", { deal, scan: state.scan, listing_images: state.listingImages,
       chat_text: state.text, chat_images: state.images });
     if (state.role === "seller") {
       try {
-        await api(`/trades/${t.id}/accept`, { payout_account: payout, id_verified: !!$("#f-idv")?.checked });
+        await api(`/trades/${t.id}/accept`, { payout_account: payout, id_verified: state.hn.loggedIn || !!$("#f-idv")?.checked });
       } catch (err) {
         toast(err.message);  // 例如收款帳戶在警示名單上：停在交易頁讓賣家處理
       }
@@ -639,15 +726,17 @@ function renderAction(t, role, link) {
       </div>
       <p class="small" style="margin-top:8px">交易單是 AI 從你們的對話整理、買家確認過的。<b>內容不對請先跟買家說，不要按同意</b>。雙方都同意後，銀行才會開立這筆交易專屬的虛擬帳號；之後有爭議，就以這張交易單和存下來的對話為準。</p>
       <p class="small">買家付款後，錢會先放在華南銀行。你出貨、買家確認收貨後，錢會撥到你的帳戶。</p>
-      <label>你的收款帳戶（銀行代號-帳號）</label>
-      <input id="payout" inputmode="numeric" placeholder="例：008-123456789012">
-      ${t.policy.id_verify ? `<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="idv" style="width:auto"> 我已完成身分驗證（Demo 模擬）</label>
-      <p class="small" style="color:var(--high)">這筆交易 AI 判斷風險較高，需要先完成身分驗證。</p>` : ""}
+      ${payoutField("payout")}
+      <div id="idv-wrap">${idvField(t.policy.id_verify, "idv")}</div>
       <button class="btn primary block" id="accept">同意並送出</button>
       <div id="accept-err"></div></div>`;
+    bindPayout("payout");
+    hnHook = () => { const w = $("#idv-wrap"); if (w) w.innerHTML = idvField(t.policy.id_verify, "idv"); };
     $("#accept").addEventListener("click", (e) => busy(e.currentTarget, "比對警示帳戶中…", async () => {
       try {
-        await api(`/trades/${t.id}/accept`, { payout_account: $("#payout").value, id_verified: !!$("#idv")?.checked });
+        const payout = readPayout("payout");
+        if (!payout) throw new Error("請選擇或填寫收款帳戶");
+        await api(`/trades/${t.id}/accept`, { payout_account: payout, id_verified: state.hn.loggedIn || !!$("#idv")?.checked });
         reload(t, role);
       } catch (err) {
         $("#accept-err").innerHTML = `<div class="alert-box bad">${esc(err.message)}</div>`;
