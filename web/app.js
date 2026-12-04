@@ -917,12 +917,27 @@ function renderAction(t, role, link) {
         <button class="btn primary" style="flex:1" id="confirm">確認收貨，撥款</button>
       </div>
       <div id="dispute-form"></div>
-    </div>${t.confirm_deadline ? demo("模擬：確認期限到了")
-      : `<div class="card demo"><h2>Demo 用</h2><button class="btn ghost small" id="pickup">模擬：物流顯示買家已取貨</button>
-        <p class="small muted" style="margin-top:6px">正式上線時，用寄件編號向物流業者查詢取貨狀態。</p></div>`}`;
+    </div>
+    <div class="card demo"><h2>Demo 用</h2>
+      <div class="row wrap">
+        ${t.confirm_deadline ? `<button class="btn ghost small" id="deadline">模擬：確認期限到了</button>`
+          : `<button class="btn ghost small" id="pickup">模擬：物流顯示買家已取貨</button>`}
+        <button class="btn ghost small" id="demo-recv">模擬：上傳示範收貨照片</button>
+      </div>
+      <p class="small muted" style="margin-top:6px">${t.confirm_deadline ? "" : "正式上線時，用寄件編號向物流業者查詢取貨狀態。"}收貨照片會帶入 docs/demo-images/07（灰色主機、沒有充電線），並直接請 AI 比對。</p>
+    </div>`;
     $("#pickup")?.addEventListener("click", (e) => busy(e.currentTarget, "", async () => { await api(`/trades/${t.id}/pickup`, {}); reload(t, role); }));
     let recvImgs = [];
     bindUpload("recv", (imgs) => (recvImgs = imgs), 2);
+    $("#demo-recv").addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
+      const name = "07_收貨照片_灰色主機沒有充電線.png";
+      const blob = await fetch(`/demo-images/${encodeURIComponent(name)}`).then((r) => { if (!r.ok) throw new Error("找不到示範收貨照片"); return r.blob(); });
+      recvImgs = await readImages([new File([blob], name, { type: blob.type || "image/png" })], 2);
+      $("#recv-thumbs").innerHTML = thumbs(recvImgs);
+      if (!$("#recv-note").value) $("#recv-note").value = "收到的顏色跟刊登的不一樣，盒子裡也沒有充電線";
+      $("#recv-check").click();
+      $("#recv-check").scrollIntoView({ behavior: "smooth", block: "center" });
+    }));
     $("#recv-check").addEventListener("click", (e) => busy(e.currentTarget, "AI 比對中…", async () => {
       const r = await api(`/trades/${t.id}/check-received`, { images: recvImgs, note: $("#recv-note").value });
       const c = r.check, cls = { 符合: "low", 部分不符: "mid", 明顯不符: "high" }[c.verdict] || "mid";
