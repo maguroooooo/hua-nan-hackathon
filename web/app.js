@@ -624,12 +624,6 @@ async function renderTrade(id, role) {
     </div>`;
 
   view.querySelectorAll("[data-as]").forEach((b) => b.addEventListener("click", () => (location.hash = `#/t/${t.id}?as=${b.dataset.as}`)));
-  const ask = async (q, btn) => busy(btn, "", async () => {
-    const r = await api(`/trades/${t.id}/ask`, { role, question: q });
-    $("#ask-a").innerHTML = `<div class="msg" style="margin-top:10px">${esc(r.answer)}</div><div style="margin-top:6px">${aiTag(r)}</div>`;
-  });
-  $("#ask-btn").addEventListener("click", (e) => { const q = $("#ask-q").value.trim(); if (q) ask(q, e.currentTarget); });
-  view.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", (e) => { $("#ask-q").value = b.dataset.q; ask(b.dataset.q, e.currentTarget); }));
 
   bindConcern(t, role);
   renderAction(t, role, link);
@@ -660,54 +654,110 @@ const CONCERN_SAMPLE = {
   seller: "買家：我已經付款到保管帳戶了，銀行說要你先付 300 元解凍費才能撥款給你，請匯到 700-1234567890123，匯完截圖給我",
 };
 
+// 交易小幫手：像聊天一樣，可以打字問問題，也可以附上截圖或貼上可疑訊息請 AI 檢查
+state.chats = state.chats || {};
+state.chatImgs = [];
+
 function concernCard(t, role) {
-  const by = role === "seller" ? "賣家" : "買家";
-  const mine = (t.concerns || []).filter((c) => c.by === by);
-  return `<div class="card ai-card">
+  return `<div class="card ai-card chatbox">
     <h2>✦ 交易小幫手</h2>
-    <p class="small muted">有問題直接問；收到怪怪的訊息，也可以傳上來讓 AI 檢查。</p>
-    <div class="chips" style="margin:8px 0">${["錢現在在哪裡？", "對方一直沒出貨怎麼辦？", "什麼時候會撥款？"].map((q) => `<button class="chip" data-q="${q}">${q}</button>`).join("")}</div>
-    <div class="row"><input id="ask-q" aria-label="問交易小幫手" placeholder="問任何跟這筆交易有關的問題"><button class="btn" id="ask-btn">問</button></div>
-    <div id="ask-a"></div>
-    <div class="sep"></div>
-    <h3 style="margin-top:0">🤔 有疑慮？傳上來</h3>
-    <p class="small muted">對方或「客服」傳來的訊息、連結、付款通知、截圖，覺得怪怪的都丟進來。AI 會跟這筆交易的保管帳號比對，銀行人員也看得到；判斷高風險時，期限到了不會自動撥款。</p>
-    ${dropField("c-img", "選擇截圖，或拖曳到這裡", "可以一次選多張（最多 8 張）")}
-    <details class="fold">
-      <summary>補充說明或貼上文字（選填）</summary>
-      <textarea id="c-text" aria-label="補充說明或貼上文字" style="min-height:70px" placeholder="例：有人說保管帳號換了，要我改匯到…"></textarea>
-    </details>
-    <div class="chips" style="margin:8px 0"><button class="chip" id="c-sample">範例：${role === "seller" ? "要賣家付解凍費" : "假的保管通知"}</button></div>
-    <button class="btn block" id="c-btn">✦ AI 幫我看</button>
-    <div id="c-out"></div>
-    ${mine.length ? `<h3>你回報過的內容</h3><ul class="clean">${mine.slice().reverse().map((c) =>
-      `<li><span class="badge ${levelClass(c.risk_level)}">${esc(c.risk_level)}</span> ${esc(c.content_type || "")}：${esc(c.summary)} <span class="small muted">${esc(c.time)}</span></li>`).join("")}</ul>` : ""}
+    <div class="chat-log" id="chat-log"></div>
+    <div class="chips chat-quick">${["錢現在在哪裡？", "什麼時候會撥款？", "對方一直沒出貨怎麼辦？"].map((q) => `<button class="chip" data-q="${q}">${q}</button>`).join("")}
+      <button class="chip" id="c-sample">範例：${role === "seller" ? "要賣家付解凍費" : "假的保管通知"}</button></div>
+    <div id="chat-img-thumbs"></div>
+    <div class="chat-input">
+      <label class="attach" for="chat-img" title="附上截圖">📎<input type="file" id="chat-img" accept="image/*" multiple></label>
+      <textarea id="chat-text" rows="1" aria-label="訊息" placeholder="問問題，或貼上怪怪的訊息、附上截圖…"></textarea>
+      <button class="btn primary send" id="chat-send" aria-label="送出">↑</button>
+    </div>
+    <p class="small muted" style="margin-top:6px">附上截圖或貼上可疑訊息，AI 會跟這筆交易的保管帳號比對，銀行人員也看得到；判斷高風險時，期限到了不會自動撥款。</p>
   </div>`;
+}
+
+function chatLog(t, role) {
+  const key = `${t.id}:${role}`;
+  if (!state.chats[key]) {
+    const by = role === "seller" ? "賣家" : "買家";
+    const past = (t.concerns || []).filter((c) => c.by === by).map((c) => ({
+      from: "ai", html: `<div class="small muted">${esc(c.time)} 檢查過</div><b>${esc(c.risk_level)}風險｜${esc(c.content_type || "")}</b><br>${esc(c.summary)}` }));
+    state.chats[key] = [{ from: "ai", html: "有問題直接問我。收到怪怪的訊息、連結或截圖，也可以傳給我檢查。" }, ...past];
+  }
+  return state.chats[key];
+}
+
+function paintChat(t, role) {
+  const log = $("#chat-log");
+  if (!log) return;
+  log.innerHTML = chatLog(t, role).map((m) => `<div class="bubble ${m.from}">${m.html}</div>`).join("");
+  log.scrollTop = log.scrollHeight;
+}
+
+function paintChatImgs() {
+  const box = $("#chat-img-thumbs");
+  if (!box) return;
+  box.innerHTML = state.chatImgs.length ? `<div class="thumbs">${state.chatImgs.map((x, i) => `<span class="thumb"><img src="${x}" alt="附上的第 ${i + 1} 張截圖">
+    <button type="button" class="rm" data-crm="${i}" aria-label="移除第 ${i + 1} 張">×</button></span>`).join("")}</div>` : "";
+  box.querySelectorAll("[data-crm]").forEach((b) => b.addEventListener("click", () => { state.chatImgs.splice(Number(b.dataset.crm), 1); paintChatImgs(); }));
+}
+
+async function addChatImgs(files) {
+  files = [...files].filter((f) => f.type.startsWith("image/"));
+  if (!files.length) return;
+  const room = 8 - state.chatImgs.length;
+  if (files.length > room) toast("最多 8 張，多的沒有加進來");
+  state.chatImgs = state.chatImgs.concat(await readImages(files, room));
+  paintChatImgs();
+}
+
+function bindConcern(t, role) {
+  const log = chatLog(t, role);
+  paintChat(t, role);
+  paintChatImgs();
+  const input = $("#chat-text");
+  const grow = () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; };
+  input.addEventListener("input", grow);
+  $("#chat-img").addEventListener("change", async (e) => { await addChatImgs(e.target.files); e.target.value = ""; });
+  // 可以直接貼上截圖（⌘V）或拖曳到聊天框
+  input.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); addChatImgs(f); } });
+  const box = input.closest(".chatbox");
+  box.addEventListener("dragover", (e) => { e.preventDefault(); box.classList.add("over"); });
+  box.addEventListener("dragleave", () => box.classList.remove("over"));
+  box.addEventListener("drop", (e) => { e.preventDefault(); box.classList.remove("over"); addChatImgs(e.dataTransfer.files); });
+
+  const send = async (text) => {
+    const imgs = state.chatImgs.slice();
+    if (!text.trim() && !imgs.length) return;
+    log.push({ from: "me", html: `${text.trim() ? esc(text).replace(/\n/g, "<br>") : ""}${imgs.length ? thumbs(imgs) : ""}` });
+    log.push({ from: "ai", html: `<span class="loading"></span> ${imgs.length ? "AI 正在看截圖…" : "AI 正在想…"}`, pending: true });
+    state.chatImgs = []; input.value = ""; grow(); paintChatImgs(); paintChat(t, role);
+    $("#chat-send").disabled = true;
+    try {
+      const r = await api(`/trades/${t.id}/chat`, { role, text, images: imgs });
+      log.pop();
+      log.push({ from: "ai", html: r.kind === "check" ? concernResult(r) : `${esc(r.answer)}<div style="margin-top:6px">${aiTag(r)}</div>` });
+      if (r.kind === "check") { await renderTrade(t.id, role); $("#chat-log")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    } catch (err) {
+      log.pop();
+      log.push({ from: "ai", html: `抱歉，${esc(err.message)}` });
+    }
+    $("#chat-send").disabled = false;
+    paintChat(t, role);
+  };
+  $("#chat-send").addEventListener("click", () => send(input.value));
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(input.value); } });
+  box.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => send(b.dataset.q)));
+  $("#c-sample").addEventListener("click", () => send(CONCERN_SAMPLE[role] || CONCERN_SAMPLE.buyer));
 }
 
 function concernResult(r) {
   const s = r.scan, box = { 高: "bad", 中: "warn", 低: "ok" }[s.risk_level] || "warn";
-  return `<div class="alert-box ${box}" style="margin-top:10px"><b>${esc(s.risk_level)}風險｜${esc(s.content_type || "")}</b><br>${esc(s.summary)}</div>
+  return `<div class="alert-box ${box}" style="margin-top:0"><b>${esc(s.risk_level)}風險｜${esc(s.content_type || "")}</b><br>${esc(s.summary)}</div>
     ${r.bank_checks.map((c) => `<div class="alert-box ${c.bad ? "bad" : "ok"}">🏦 銀行比對：${esc(c.message)}</div>`).join("")}
     ${s.scam_patterns.length ? `<div class="chips" style="margin:8px 0">${s.scam_patterns.map((p) => `<span class="chip high">${esc(p)}</span>`).join("")}</div>` : ""}
     ${s.flagged.map((f) => `<div class="quote"><b>「${esc(f.quote)}」</b><span>${esc(f.reason)}</span></div>`).join("")}
     ${s.link_warnings.length ? `<ul class="clean">${s.link_warnings.map((w) => `<li>⚠️ ${esc(w)}</li>`).join("")}</ul>` : ""}
     <h3>建議你這樣做</h3><ul class="clean">${s.advice.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
     <div style="margin-top:4px">${aiTag(r)}</div>`;
-}
-
-function bindConcern(t, role) {
-  let imgs = [];
-  bindUpload("c-img", (x) => (imgs = x), 8);
-  $("#c-sample").addEventListener("click", () => { $("#c-text").value = CONCERN_SAMPLE[role] || CONCERN_SAMPLE.buyer; $("#c-text").closest("details").open = true; });
-  $("#c-btn").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在看…", async () => {
-    const text = $("#c-text").value;
-    if (!text.trim() && !imgs.length) throw new Error("請貼上內容或上傳截圖");
-    const r = await api(`/trades/${t.id}/concern`, { role, text, images: imgs });
-    await renderTrade(t.id, role);
-    $("#c-out").innerHTML = concernResult(r);
-    $("#c-out").scrollIntoView({ behavior: "smooth", block: "center" });
-  }));
 }
 
 const reload = (t, role) => renderTrade(t.id, role);
@@ -772,7 +822,7 @@ function renderAction(t, role, link) {
       <div class="alert-box ok" style="margin-top:0">✓ 賣家已同意交易單</div>
       <p class="small" style="margin-top:10px">轉帳、掃碼、超商都可以付。錢會先放在華南銀行，<b>你付款後賣家才會寄件</b>，收到貨確認沒問題才撥給賣家。</p>
       <a class="btn primary block" href="#/pay/${t.id}">前往付款 →</a>
-      <div class="alert-box ok">🔒 付款頁只會從這裡打開。有人私訊說帳號換了、要另外付費，都是詐騙，請用下面「有疑慮？傳上來」給 AI 看。</div>
+      <div class="alert-box ok">🔒 付款頁只會從這裡打開。有人私訊說帳號換了、要另外付費，都是詐騙，請把訊息傳給下面的「交易小幫手」檢查。</div>
     </div>`;
     return;
   }

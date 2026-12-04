@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -293,9 +294,45 @@ def simulate_deadline(tid: str):
 @app.post("/api/trades/{tid}/concern")
 def concern(tid: str, body: ConcernIn):
     """交易進行中，任何一方覺得怪怪的訊息、連結、截圖都可以傳上來。"""
-    t = _trade(tid)
     if not body.text.strip() and not body.images:
         raise HTTPException(400, "請貼上內容或上傳截圖")
+    return _check_concern(tid, body)
+
+
+# 判斷聊天框裡的文字是「問問題」還是「貼上可疑內容要檢查」
+_LINK = re.compile(r"https?://|www\.|\.(com|tw|top|xyz|cc|vip|shop|icu|link)\b", re.I)
+_SUSPECT = re.compile(r"匯|轉帳|帳號|帳戶|驗證|認證|客服|保證金|解凍|手續費|LINE|line|簡訊|通知|點擊|連結|密碼|OTP|ATM|網銀")
+_QUESTION = re.compile(r"[?？]$|嗎|怎麼|什麼|多久|為什麼|為何|哪裡|可以.*嗎|會不會")
+
+
+def _wants_check(text: str, images: list[str]) -> bool:
+    if images:
+        return True
+    t = text.strip()
+    if _LINK.search(t) or store.accounts_in(t):
+        return True
+    return bool(_SUSPECT.search(t)) and (len(t) > 40 or not _QUESTION.search(t))
+
+
+class ChatIn(BaseModel):
+    role: str = "buyer"
+    text: str = ""
+    images: list[str] = []
+
+
+@app.post("/api/trades/{tid}/chat")
+def chat(tid: str, body: ChatIn):
+    """交易小幫手：傳圖片或貼上可疑內容就檢查，其他當成問題回答。"""
+    if not body.text.strip() and not body.images:
+        raise HTTPException(400, "請輸入問題，或附上截圖")
+    if _wants_check(body.text, body.images):
+        return {"kind": "check", **_check_concern(tid, ConcernIn(role=body.role, text=body.text, images=body.images))}
+    result, meta = ai.ask_assistant(_trade(tid), body.role, body.text)
+    return {"kind": "answer", **result, **meta}
+
+
+def _check_concern(tid: str, body: ConcernIn) -> dict:
+    t = _trade(tid)
     who = "賣家" if body.role == "seller" else "買家"
     context = (
         f"使用者是這筆價金保管交易的{who}，覺得收到的東西怪怪的，傳上來請你檢查。\n"
