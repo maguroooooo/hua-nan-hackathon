@@ -171,7 +171,7 @@ async function renderHome() {
     <h1>網購有疑慮，先讓 AI 看一下</h1>
     <p class="sub">二手交易、網拍、社群上的賣場都能用。對話、對方傳的連結、付款頁面、匯款帳號、寄件單…覺得怪怪的都丟進來。AI 會告訴你哪裡有問題，需要的話幫你轉給華南銀行防詐專員或 165。</p>
     <div class="card">
-      ${flowSteps(0)}
+      ${flowSteps(0, "上傳對話、填基本資料")}
       <h2 style="margin-top:16px">上傳對話</h2>
       <div class="seg" id="role">
         <button data-role="buyer" class="${state.role === "buyer" ? "on" : ""}">我是買家</button>
@@ -251,7 +251,7 @@ function renderCheck() {
   const b = state.basic;
   const conv = [state.images.length ? `截圖 ${state.images.length} 張` : "", state.text.trim() ? "文字" : ""].filter(Boolean).join("＋");
   view.innerHTML = `
-    <div class="card">${flowSteps(1, "看 AI 檢查結果，決定下一步")}</div>
+    <div class="card">${flowSteps(0, "看 AI 安檢結果，決定下一步")}</div>
     <div class="row" style="margin:4px 0 8px"><a href="#/" class="btn small">← 回上一步</a></div>
     <h1>AI 檢查結果</h1>
     <div class="card">
@@ -400,7 +400,7 @@ function renderNew() {
   const d = state.deal, risk = state.scan?.risk_level || "中";
   const [ship, confirm, idv] = POLICY[risk];
   view.innerHTML = `
-    <div class="card">${flowSteps(1, "確認交易單，送給對方同意")}</div>
+    <div class="card">${flowSteps(1, "確認交易單，產生付款連結")}</div>
     <h1>確認交易單</h1>
     <p class="sub">品項、金額、交貨方式用你填的資料，其他欄位由 AI 從對話整理，有錯可以直接改。對方同意後，銀行才會開立保管帳號。</p>
     <div class="card ai-card">
@@ -465,17 +465,18 @@ const STEPS = [
   ["shipped", "確認收貨"], ["released", "撥款"],
 ];
 
-const FLOW = ["上傳對話・填資料", "AI 檢查", "寄件・收貨驗收", "完成／爭議"];
+// 五個步驟：AI 安檢 → 安心付款（付款連結，錢進華南保管）→ 寄件 → 收貨驗收 → 完成／爭議
+const FLOW = ["AI 安檢", "安心付款", "寄件", "收貨驗收", "完成／爭議"];
 const FLOW_AT = {
-  pending_seller: [1, "等對方確認交易單"], awaiting_payment: [1, "等買家付款到保管帳戶"],
-  funded: [2, "錢已在銀行保管，等賣家寄件"], shipped: [2, "已寄出，等買家收貨驗收"],
-  released: [4, "交易完成，已撥款給賣家"], disputed: [3, "爭議處理中，錢繼續由銀行保管"], refunded: [4, "已退款給買家"],
+  pending_seller: [1, "等對方確認交易單"], awaiting_payment: [1, "等買家用付款連結付款，錢會進華南銀行保管"],
+  funded: [2, "錢已在銀行保管，等賣家寄件"], shipped: [3, "已寄出，等買家收貨驗收"],
+  disputed: [4, "爭議處理中，錢繼續由銀行保管"], released: [5, "交易完成，已撥款給賣家"], refunded: [5, "已退款給買家"],
 };
 
 function flowSteps(stage, note = "") {
   return `<div class="steps">${FLOW.map((label, i) => {
     const cls = i < stage ? "done" : i === stage ? "now" : "";
-    const text = i === 3 && note.startsWith("爭議") ? "爭議處理" : label;
+    const text = i === FLOW.length - 1 && note.startsWith("爭議") ? "爭議處理" : label;
     return `<div class="step ${cls}"><i>${i < stage ? "✓" : i + 1}</i>${text}</div>`;
   }).join("")}</div>${note ? `<p class="small center" style="margin:6px 0 0">目前：<b>${esc(note)}</b></p>` : ""}`;
 }
