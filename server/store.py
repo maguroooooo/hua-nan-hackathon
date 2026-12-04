@@ -317,7 +317,7 @@ NEGOTIATE_DAYS = 3  # 雙方先協商幾天，談不攏就交給協調專員
 
 
 def open_dispute(t: dict, reason: str, text: str, images: list[str]) -> None:
-    _need(t, "funded", "shipped")
+    _need(t, "shipped")  # 還沒寄出時不能提出問題：沒寄出會在出貨期限到時自動退款
     t["status"] = "disputed"
     until = (datetime.now() + timedelta(days=NEGOTIATE_DAYS)).strftime("%m/%d")
     t["dispute"] = {"by": "買家", "reason": reason, "buyer_text": text, "seller_text": "", "images": images[:2],

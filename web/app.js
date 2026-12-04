@@ -894,11 +894,9 @@ function renderAction(t, role, link) {
   if (S === "funded") {
     box.innerHTML = `<div class="card">
       <div class="alert-box ok" style="margin-top:0">🏦 你的 $${money(t.price)} 在華南銀行保管中，賣家拿不到。</div>
-      <p class="small" style="margin-top:10px">賣家要在 <b>${esc(t.ship_deadline)}</b> 前出貨，沒出貨會自動退款給你。</p>
-      <button class="btn danger block" id="dispute-open">聯絡不到賣家／有問題</button>
-      <div id="dispute-form"></div>
+      <p class="small" style="margin-top:10px">等賣家寄出就好。賣家要在 <b>${esc(t.ship_deadline)}</b> 前寄出，<b>沒寄出會自動全額退款給你</b>，不用做任何事。</p>
+      <p class="small muted">收到商品後才能回報問題。期間收到怪怪的訊息，可以傳給下面的交易小幫手檢查。</p>
     </div>${demo("模擬：出貨期限到了，賣家沒出貨")}`;
-    bindDispute(t, role);
     bindDemo();
     return;
   }
@@ -1254,25 +1252,6 @@ function qrSvg(seed) {
 function shipFlags(t) {
   const f = t.shipping?.flags || [];
   return f.length ? `<ul class="clean">${f.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
-}
-
-function bindDispute(t, role) {
-  $("#dispute-open")?.addEventListener("click", () => {
-    $("#dispute-form").innerHTML = `
-      <label>問題類型</label>
-      <select id="d-reason">${["賣家沒有出貨或聯絡不到", "商品與描述不符", "商品有損壞", "收到的是空包或其他東西", "其他"].map((r) => `<option>${r}</option>`).join("")}</select>
-      <label>說明</label><textarea id="d-text" style="min-height:80px"></textarea>
-      <p class="field-title">附上照片（選填）</p>
-      ${dropField("d-img", "選擇圖片，或拖曳到這裡", "最多 2 張")}
-      <button class="btn danger block" id="d-send">送出，暫停撥款</button>`;
-    if (/不符/.test($("#recv-out")?.innerText || "")) $("#d-reason").value = "商品與描述不符";
-    let imgs = [];
-    bindUpload("d-img", (x) => (imgs = x), 2);
-    $("#d-send").addEventListener("click", (e) => busy(e.currentTarget, "送出並請 AI 整理…", async () => {
-      await api(`/trades/${t.id}/dispute`, { reason: $("#d-reason").value, text: $("#d-text").value, images: imgs });
-      reload(t, role);
-    }));
-  });
 }
 
 // ---------------- 我的交易 ----------------
