@@ -255,7 +255,8 @@ function renderNew() {
       condition: $("#f-cond").value.trim(), notes: $("#f-notes").value.trim(),
     };
     if (!deal.item || deal.price <= 0) throw new Error("請填寫品項和金額");
-    const t = await api("/trades", { deal, scan: state.scan, listing_images: state.listingImages });
+    const t = await api("/trades", { deal, scan: state.scan, listing_images: state.listingImages,
+      chat_text: state.text, chat_images: state.images });
     location.hash = `#/t/${t.id}?as=${state.role}`;
   }));
 }
@@ -298,6 +299,7 @@ async function renderTrade(id, role) {
       ${stepper(t.status)}
     </div>
     <div id="action"></div>
+    ${evidenceCard(t)}
     ${concernCard(t, role)}
     <div class="card ai-card">
       <div class="row"><h2 style="margin:0">✦ 交易小幫手</h2></div>
@@ -318,6 +320,18 @@ async function renderTrade(id, role) {
 
   bindConcern(t, role);
   renderAction(t, role, link);
+}
+
+// 建立交易時存下的原始對話：當證據，不是交易依據（依據是雙方同意的交易單）
+function evidenceCard(t, open = false) {
+  const ev = t.evidence;
+  if (!ev) return "";
+  return `<details class="card evidence" ${open ? "open" : ""}>
+    <summary><b>📎 當初的對話（存證）</b><span class="small muted">　${esc(ev.time)} 存下</span></summary>
+    ${ev.text ? `<div class="msg" style="margin-top:8px;white-space:pre-wrap">${esc(ev.text)}</div>` : ""}
+    ${thumbs(ev.images)}
+    <p class="small muted" style="margin-top:6px">建立交易時自動存下，雙方都改不了。指紋 ${esc(ev.fingerprint)}：內容只要被改過，指紋就會不一樣。有爭議時，銀行人員會一起看這段對話和雙方同意的交易單。</p>
+  </details>`;
 }
 
 // ---------------- 有疑慮就傳上來（交易中） ----------------
@@ -396,7 +410,12 @@ function renderAction(t, role, link) {
   }
   if (S === "pending_seller") {
     box.innerHTML = `<div class="card">
-      <h2>同意用價金保管交易</h2>
+      <h2>確認交易單，同意用價金保管</h2>
+      <div class="msg">
+        <b>${esc(t.item)}</b>｜$${money(t.price)}｜${esc(t.delivery)}
+        ${t.condition ? `<br>商品狀況：${esc(t.condition)}` : ""}${t.notes ? `<br>其他約定：${esc(t.notes)}` : ""}
+      </div>
+      <p class="small" style="margin-top:8px">交易單是 AI 從你們的對話整理、買家確認過的。<b>內容不對請先跟買家說，不要按同意</b>。雙方都同意後，銀行才會開立這筆交易專屬的虛擬帳號；之後有爭議，就以這張交易單和存下來的對話為準。</p>
       <p class="small">買家付款後，錢會先放在華南銀行。你出貨、買家確認收貨後，錢會撥到你的帳戶。</p>
       <label>你的收款帳戶（銀行代號-帳號）</label>
       <input id="payout" inputmode="numeric" placeholder="例：008-123456789012">
@@ -636,6 +655,7 @@ function disputeCard(t) {
     <div class="row"><span class="badge high">${d.by === "系統" ? "系統轉人工" : "爭議"}</span><b>${esc(t.item)}</b><span class="spacer"></span><b>$${money(t.price)}</b></div>
     ${shipFlags(t) ? `<div class="alert-box warn"><b>寄件單據疑點</b>${shipFlags(t)}</div>` : ""}
     ${concernList(t)}
+    ${evidenceCard(t)}
     ${s ? `
       <div class="row" style="margin-top:10px"><h2 style="margin:0">✦ AI 爭議整理</h2><span class="spacer"></span>${aiTag(s)}</div>
       <h3>事件經過</h3><ul class="clean">${s.timeline.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>

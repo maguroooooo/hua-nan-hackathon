@@ -6,6 +6,7 @@
   任何保管中／已出貨的交易可以進 disputed 爭議處理中，由銀行人員決定 released 或 refunded。
   funded 超過出貨期限沒出貨 → refunded 已退款給買家。
 """
+import hashlib
 import json
 import random
 import re
@@ -120,7 +121,19 @@ def _out(t: dict) -> dict:
     return t
 
 
-def create(deal: dict, scan: dict | None, listing_images: list[str]) -> dict:
+def _evidence(text: str, images: list[str]) -> dict | None:
+    """建立交易時的原始對話與截圖，存下來當證據（不是交易依據）。指紋用來證明之後沒有被改過。"""
+    text, images = (text or "")[:5000], [x for x in images if x.startswith("data:image/")][:4]
+    if not text.strip() and not images:
+        return None
+    h = hashlib.sha256(text.encode("utf-8"))
+    for x in images:
+        h.update(x.encode("ascii", "ignore"))
+    return {"text": text, "images": images, "time": _now(), "fingerprint": h.hexdigest()[:16].upper()}
+
+
+def create(deal: dict, scan: dict | None, listing_images: list[str],
+           chat_text: str = "", chat_images: list[str] | None = None) -> dict:
     risk = (scan or {}).get("risk_level") or "中"
     policy = POLICY[risk]
     tid = secrets.token_hex(3).upper()
@@ -138,7 +151,8 @@ def create(deal: dict, scan: dict | None, listing_images: list[str]) -> dict:
         "risk_score": (scan or {}).get("risk_score"),
         "risk_summary": (scan or {}).get("summary") or "",
         "policy": policy,
-        "virtual_account": _virtual_account(),
+        "virtual_account": None,  # 賣家同意交易單後，銀行才開立
+        "evidence": _evidence(chat_text, chat_images or []),
         "status": "pending_seller",
         "listing_images": listing_images[:2],
         "payout_check": None,
@@ -148,6 +162,8 @@ def create(deal: dict, scan: dict | None, listing_images: list[str]) -> dict:
         "events": [],
     }
     _event(t, "買家", f"建立保管交易：{t['item']}，{t['price']:,} 元")
+    if t["evidence"]:
+        _event(t, "系統", f"已存下建立交易時的原始對話當證據（指紋 {t['evidence']['fingerprint']}）")
     _event(t, "系統", f"AI 風險等級「{risk}」→ 出貨期限 {policy['ship_days']} 天、"
                     f"收貨確認期 {policy['confirm_days']} 天" + ("、賣家需完成身分驗證" if policy["id_verify"] else ""))
     with _lock:
@@ -196,8 +212,11 @@ def seller_accept(t: dict, payout_account: str, id_verified: bool) -> None:
     if t["policy"]["id_verify"] and not id_verified:
         raise FlowError("這筆交易風險較高，賣家需要先完成身分驗證")
     t["status"] = "awaiting_payment"
-    _event(t, "賣家", "同意用價金保管交易，收款帳戶已通過警示帳戶比對"
+    t["virtual_account"] = _virtual_account()
+    t["agreed_at"] = _now()
+    _event(t, "賣家", f"同意交易單（{t['item']}，{t['price']:,} 元），收款帳戶已通過警示帳戶比對"
                     + ("，已完成身分驗證" if id_verified else ""))
+    _event(t, "銀行", "雙方都同意了交易單，已為這筆交易開立專屬的保管虛擬帳號")
 
 
 def pay(t: dict) -> None:
@@ -303,8 +322,10 @@ def accounts_in(text: str) -> list[str]:
 
 
 def is_escrow_account(t: dict, account: str) -> bool:
-    mine = _digits(t["virtual_account"])
+    mine = _digits(t.get("virtual_account") or "")
     d = _digits(account)
+    if not mine:
+        return False
     return d == mine or d == mine[3:]
 
 

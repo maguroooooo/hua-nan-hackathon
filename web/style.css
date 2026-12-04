@@ -118,6 +118,10 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--brand); bor
 .alert-box.ok { background: var(--low-soft); color: var(--low); }
 .alert-box.warn { background: var(--mid-soft); color: var(--ink); }
 .trust { background: var(--brand-soft); }
+.evidence summary { cursor: pointer; list-style: none; }
+.evidence summary::-webkit-details-marker { display: none; }
+.evidence summary::after { content: "展開 ▾"; float: right; font-size: 12px; color: var(--muted); }
+.evidence[open] summary::after { content: "收起 ▴"; }
 .trust li { margin-bottom: 6px; }
 ol.clean { padding-left: 20px; }
 ol.clean li { margin-bottom: 6px; }

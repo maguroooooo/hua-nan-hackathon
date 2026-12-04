@@ -250,10 +250,11 @@ def summarize_dispute(trade: dict) -> tuple[dict, dict]:
         f"爭議原因（由{d.get('by', '買家')}提出）：{d.get('reason', '')}\n"
         f"買家說法：{d.get('buyer_text') or '無'}\n"
         f"雙方回報的可疑內容（AI 已檢查）：{trade.get('concerns') or '無'}\n"
+        f"建立交易時存下的原始對話（證據）：{(trade.get('evidence') or {}).get('text') or '無'}\n"
         f"賣家說法：{d.get('seller_text') or '賣家尚未回應'}\n"
         f"交易紀錄：\n{events}"
     )
-    content = _image_blocks(d.get("images", []))
+    content = _image_blocks(d.get("images", []) + (trade.get("evidence") or {}).get("images", []))
     content.append({"type": "text", "text": text})
     return _run("summarize_dispute", DisputeSummary, system, content,
                 lambda: mockai.summarize_dispute(trade), effort="medium")
@@ -269,7 +270,7 @@ def ask_assistant(trade: dict, role: str, question: str) -> tuple[dict, dict]:
 規則：錢由華南銀行保管；買家付款後賣家才出貨；買家確認收貨、或確認期限到期且沒有提出問題，才撥款給賣家；
 賣家在出貨期限內沒有出貨，款項自動退回買家；有爭議時由銀行人員處理。
 只根據下面的交易資料回答，不知道就說不知道，並建議聯絡銀行客服。不要要求或提供任何密碼、驗證碼。"""
-    public = {k: v for k, v in trade.items() if k not in ("listing_images", "dispute")}
+    public = {k: v for k, v in trade.items() if k not in ("listing_images", "dispute", "evidence")}
     text = f"交易資料：{public}\n\n<問題>\n{question}\n</問題>"
     return _run("ask_assistant", AssistantReply, system, [{"type": "text", "text": text}],
                 lambda: mockai.ask_assistant(trade, role, question))

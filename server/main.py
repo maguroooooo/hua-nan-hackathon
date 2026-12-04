@@ -48,6 +48,8 @@ class CreateIn(BaseModel):
     deal: dict
     scan: dict | None = None
     listing_images: list[str] = []
+    chat_text: str = ""  # 建立交易時的原始對話與截圖，存成證據
+    chat_images: list[str] = []
 
 
 class AcceptIn(BaseModel):
@@ -153,7 +155,7 @@ def extract(body: ExtractIn):
 
 @app.post("/api/trades")
 def create_trade(body: CreateIn):
-    return store.create(body.deal, body.scan, body.listing_images)
+    return store.create(body.deal, body.scan, body.listing_images, body.chat_text, body.chat_images)
 
 
 @app.get("/api/trades")
@@ -263,7 +265,9 @@ def concern(tid: str, body: ConcernIn):
     context = (
         f"使用者是這筆價金保管交易的{who}，覺得收到的東西怪怪的，傳上來請你檢查。\n"
         f"交易資料：{t['item']}，{t['price']} 元，目前狀態「{t['status_label']}」。\n"
-        f"這筆交易唯一的保管帳號是 {t['virtual_account']}（華南銀行）。任何要求匯到其他帳號、另外付費、"
+        + (f"這筆交易唯一的保管帳號是 {t['virtual_account']}（華南銀行）。" if t.get("virtual_account")
+           else "這筆交易還沒開立保管帳號（賣家同意交易單後銀行才會開立，只顯示在交易頁面）。")
+        + "任何要求匯到其他帳號、另外付費、"
         f"或在交易頁面以外確認收貨、撥款的訊息都可疑。"
     )
     # 銀行端比對（不是 AI）：內容裡的帳號是不是這筆交易的保管帳號、在不在警示名單上
