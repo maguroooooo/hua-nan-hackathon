@@ -149,8 +149,15 @@ label.check input { width: 18px; height: 18px; accent-color: var(--brand); }
 .alert-box.bad { background: var(--high); color: #fff; }
 .alert-box.ok { background: var(--low-soft); color: var(--low); }
 .alert-box.warn { background: var(--mid-soft); color: var(--ink); }
-.trust { background: #fff; border: 1.5px solid var(--brand-soft); }
-.trust h2 { color: var(--brand); }
+.trust { background: transparent; border: 0; box-shadow: none; padding: 8px 4px; }
+.trust h2 { font-size: 16px; }
+.trust li { color: var(--muted); font-size: 14px; }
+.trust h2 { color: var(--brand); margin: 0; }
+.trust summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; }
+.trust summary::-webkit-details-marker { display: none; }
+.trust summary::after { content: "展開 ▾"; flex: none; font-size: 13px; font-weight: 700; color: var(--brand); }
+.trust[open] summary::after { content: "收起 ▴"; }
+.trust[open] summary { margin-bottom: 10px; }
 .report h1 { font-size: 24px; }
 .report h2 { font-size: 17px; margin-top: 18px; border-bottom: 2px solid var(--brand-soft); padding-bottom: 4px; }
 table.kv { width: 100%; border-collapse: collapse; font-size: 14px; }

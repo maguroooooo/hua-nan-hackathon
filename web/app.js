@@ -358,8 +358,8 @@ function helpSteps(paid) {
 
 // 讓使用者知道錢在哪裡、誰在把關
 function trustCard() {
-  return `<div class="card trust">
-    <h2>為什麼可以放心用華南？</h2>
+  return `<details class="card trust">
+    <summary><h2>為什麼可以放心用華南？</h2></summary>
     <ul class="clean">
       <li>🏛 <b>百年公股銀行</b>：華南銀行 1919 年成立，是國內八大公股行庫之一，不是來路不明的第三方平台。</li>
       <li>🏦 <b>錢放在華南銀行</b>的交易專用帳號，不經過任何人的個人帳戶，賣家的帳戶也不會被詐團拿去收贓款。</li>
@@ -367,7 +367,7 @@ function trustCard() {
       <li>🔒 <b>銀行不會私訊你</b>：不會要你改匯其他帳號、另外付解凍費，也不會要密碼或驗證碼。保管帳號只會出現在交易頁面上。</li>
       <li>🤝 <b>後續有人接手</b>：已經被騙也能轉給防詐專員，並引導你打 165 報案。</li>
     </ul>
-  </div>`;
+  </details>`;
 }
 
 // ---------------- 建立交易 ----------------
