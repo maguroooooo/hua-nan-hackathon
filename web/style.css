@@ -153,6 +153,9 @@ label.check input { width: 18px; height: 18px; accent-color: var(--brand); }
 .trust h2 { color: var(--brand); }
 .report h1 { font-size: 24px; }
 .report h2 { font-size: 17px; margin-top: 18px; border-bottom: 2px solid var(--brand-soft); padding-bottom: 4px; }
+table.kv { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.kv th { text-align: left; width: 6.5em; color: var(--muted); font-weight: 400; padding: 5px 0; vertical-align: top; }
+table.kv td { padding: 5px 0; word-break: break-all; }
 .report table.kv { width: 100%; border-collapse: collapse; font-size: 14px; }
 .report table.kv th { text-align: left; width: 7em; color: var(--muted); font-weight: 400; padding: 4px 0; vertical-align: top; }
 .report table.kv td { padding: 4px 0; }

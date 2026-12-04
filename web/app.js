@@ -174,7 +174,7 @@ async function renderHome() {
     <h1>網購有疑慮，先讓 AI 看一下</h1>
     <p class="sub">二手交易、網拍、社群上的賣場都能用。對話、對方傳的連結、付款頁面、匯款帳號、寄件單…覺得怪怪的都丟進來。AI 會告訴你哪裡有問題，需要的話幫你轉給華南銀行防詐專員或 165。</p>
     <div class="card">
-      ${flowSteps(state.scan ? 1 : 0)}
+      ${flowSteps(0)}
       <h2 style="margin-top:16px">上傳對話</h2>
       <div class="seg" id="role">
         <button data-role="buyer" class="${state.role === "buyer" ? "on" : ""}">我是買家</button>
@@ -207,7 +207,6 @@ async function renderHome() {
       <div class="chips">${samples.map((s) => `<button class="chip" data-sample="${s.key}">${esc(s.title)}</button>`).join("")}</div>` : ""}
     </div>
     </div>
-    <div id="result" class="home-result"></div>
     <div class="home-side">${trustCard()}</div>
     </div>`;
 
@@ -244,10 +243,40 @@ async function renderHome() {
     const r = await api("/scan", { text: state.text, images: state.images, account: state.basic.account || "", role: state.role,
       deal: { ...state.basic, price: Number(state.basic.price) } });
     state.scan = r.scan; state.scanMeta = r; state.deal = null;
-    renderHome();
-    setTimeout(() => $("#result")?.scrollIntoView({ behavior: "smooth" }), 50);
+    location.hash = "#/check";
   }));
-  if (state.scan) renderScanResult();
+}
+
+// ---------------- 第二步：AI 檢查結果（獨立一頁） ----------------
+
+function renderCheck() {
+  if (!state.scan) { location.hash = "#/"; return; }
+  const b = state.basic;
+  const conv = [state.images.length ? `截圖 ${state.images.length} 張` : "", state.text.trim() ? "文字" : ""].filter(Boolean).join("＋");
+  view.innerHTML = `
+    <div class="card">${flowSteps(1, "看 AI 檢查結果，決定下一步")}</div>
+    <div class="row" style="margin:4px 0 8px"><a href="#/" class="small">← 回上一步修改</a></div>
+    <h1>AI 檢查結果</h1>
+    <div class="cols">
+      <div class="col-main"><div id="result"></div></div>
+      <div class="col-side">
+        <div class="card">
+          <h2>你送出的資料</h2>
+          <table class="kv">
+            <tr><th>品項</th><td>${esc(b.item)}</td></tr>
+            <tr><th>金額</th><td>$${money(Number(b.price) || 0)}</td></tr>
+            <tr><th>交貨方式</th><td>${esc(b.delivery)}</td></tr>
+            ${b.condition ? `<tr><th>商品狀況</th><td>${esc(b.condition)}</td></tr>` : ""}
+            ${b.account ? `<tr><th>對方的帳號</th><td>${esc(b.account)}</td></tr>` : ""}
+            <tr><th>對話</th><td>${esc(conv)}</td></tr>
+          </table>
+          ${thumbs(state.images)}
+          <a class="btn block" href="#/">修改資料，重新檢查</a>
+        </div>
+        ${trustCard()}
+      </div>
+    </div>`;
+  renderScanResult();
 }
 
 function renderScanResult() {
@@ -931,6 +960,7 @@ async function route() {
   if (rep) return renderReport(rep[1], params.get("as") || "buyer");
   if (path.startsWith("/t/")) return renderTrade(path.slice(3), params.get("as") || "buyer");
   if (path === "/new") return renderNew();
+  if (path === "/check") return renderCheck();
   if (path === "/list") return renderList();
   if (path === "/ops") return renderOps();
   return renderHome();
