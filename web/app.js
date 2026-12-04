@@ -771,8 +771,8 @@ function renderAction(t, role, link) {
       <h2>付款</h2>
       <div class="alert-box ok" style="margin-top:0">✓ 賣家已同意交易單</div>
       <p class="small" style="margin-top:10px">轉帳、掃碼、超商都可以付。錢會先放在華南銀行，<b>你付款後賣家才會寄件</b>，收到貨確認沒問題才撥給賣家。</p>
-      <a class="btn primary block" href="#/pay/${t.id}">產生付款連結 →</a>
-      <div class="alert-box ok">🔒 付款連結只會從這裡產生。有人私訊說帳號換了、要另外付費，都是詐騙，請用下面「有疑慮？傳上來」給 AI 看。</div>
+      <a class="btn primary block" href="#/pay/${t.id}">前往付款 →</a>
+      <div class="alert-box ok">🔒 付款頁只會從這裡打開。有人私訊說帳號換了、要另外付費，都是詐騙，請用下面「有疑慮？傳上來」給 AI 看。</div>
     </div>`;
     return;
   }
