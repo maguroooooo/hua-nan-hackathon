@@ -635,22 +635,31 @@ function renderAction(t, role, link) {
   }
   if (S === "awaiting_payment" && isBuyer) {
     box.innerHTML = `<div class="card">
-      <h2>請轉帳到這筆交易的保管帳戶</h2>
-      <p class="small">用任何銀行的 ATM 或網銀轉帳都可以，不用另外裝 App。這個帳號只用在這筆交易。</p>
-      <div class="vacct" style="margin-top:10px">
-        <small>華南銀行 價金保管帳戶（模擬）</small>
-        <div class="num">${esc(t.virtual_account)}</div>
-        <div class="row"><small>應付金額</small><span class="spacer"></span><b style="font-size:20px">$${money(t.price)}</b></div>
-      </div>
-      <p class="small muted" style="margin-top:10px">錢會一直放在銀行，直到你確認收貨；賣家 ${t.policy.ship_days} 天內沒出貨就自動退回。</p>
-      <div class="alert-box ok">🔒 保管帳號只會出現在這個頁面。有人私訊說帳號換了、要另外付費，都是詐騙，請用下面「有疑慮？傳上來」給 AI 看。</div>
-    </div>
-    <div class="card demo"><h2>Demo 用</h2><button class="btn ghost small" id="pay">模擬：轉帳完成</button></div>`;
-    $("#pay").addEventListener("click", (e) => busy(e.currentTarget, "", async () => { await api(`/trades/${t.id}/pay`, {}); reload(t, role); }));
+      <h2>付款</h2>
+      <p class="small">雙方都同意了交易單，銀行已經開好這筆交易專用的付款頁。轉帳、掃碼、超商都可以付，錢都會進到華南銀行保管，不會直接給賣家。</p>
+      <a class="btn primary block" href="#/pay/${t.id}">前往付款頁 →</a>
+      <div class="alert-box ok">🔒 付款頁只會從這裡打開。有人私訊說帳號換了、要另外付費，都是詐騙，請用下面「有疑慮？傳上來」給 AI 看。</div>
+    </div>`;
     return;
   }
   if (S === "awaiting_payment") {
-    box.innerHTML = `<div class="card"><h2>等買家付款</h2><p class="small">買家付款後你會看到「銀行保管中」，看到之後再出貨就好，不用看對方傳的轉帳截圖。</p></div>`;
+    const payLink = `${location.origin}/#/pay/${t.id}`;
+    box.innerHTML = `<div class="card">
+      <h2>付款連結已產生，傳給買家</h2>
+      <p class="small">雙方都同意了交易單，銀行已經開好付款頁。把連結傳給買家，買家可以用轉帳、掃碼或超商付款，錢會先進到華南銀行保管。</p>
+      <div class="msg" style="margin-top:8px;word-break:break-all">${esc(payLink)}</div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" style="flex:1" id="copy-pay">複製付款連結</button>
+        <a class="btn ghost" style="flex:1" href="#/pay/${t.id}">預覽付款頁</a>
+      </div>
+      <h3>接下來你要做的事</h3>
+      <ol class="clean">
+        <li>等交易狀態變成「<b>銀行保管中</b>」，代表錢已經在銀行。<b>不用看買家傳的轉帳截圖</b>，截圖可能是假的。</li>
+        <li>看到「銀行保管中」後 <b>${t.policy.ship_days} 天內</b>出貨，並在這裡上傳寄件單。</li>
+        <li>買家取貨後 ${t.policy.confirm_days} 天內驗收；確認收貨或期限到了沒提出問題，錢就撥到你的帳戶。</li>
+      </ol>
+    </div>`;
+    $("#copy-pay").addEventListener("click", () => navigator.clipboard.writeText(payLink).then(() => toast("已複製，可以貼給買家")).catch(() => toast("請手動複製上面的連結")));
     return;
   }
   if (S === "funded" && !isBuyer) {
@@ -841,6 +850,96 @@ async function renderReport(id, role) {
     </div>`;
 }
 
+// ---------------- 付款頁（賣家傳給買家的付款連結） ----------------
+
+const PAY_METHODS = [
+  ["transfer", "轉帳"], ["qr", "掃碼付款"], ["store", "超商繳費"],
+];
+
+async function renderPay(id, method = "transfer") {
+  let t;
+  try { t = await api(`/trades/${id}`); } catch (e) { view.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  const head = `
+    <div class="card pay-head">
+      <p class="small" style="margin:0;color:var(--brand);font-weight:700">華南銀行 價金保管付款（模擬）</p>
+      <h1 style="margin:6px 0 2px">${esc(t.item)}</h1>
+      <div class="row"><span class="price">$${money(t.price)}</span><span class="spacer"></span><span class="small muted">交易編號 ${esc(t.id)}</span></div>
+      <p class="small muted">${esc(t.delivery)}${t.seller_name ? "｜賣家 " + esc(t.seller_name) : ""}${t.condition ? "｜" + esc(t.condition) : ""}</p>
+    </div>`;
+  const after = `
+    <div class="card">
+      <h2>付款之後會發生什麼？</h2>
+      <ol class="clean">
+        <li><b>錢先放在華南銀行</b>：賣家會看到「銀行保管中」，但還拿不到錢。</li>
+        <li><b>賣家 ${t.policy.ship_days} 天內寄出</b>並上傳寄件單；沒寄出，錢<b>自動退給你</b>。</li>
+        <li><b>你取貨後 ${t.policy.confirm_days} 天內驗收</b>：沒問題按「確認收貨」，錢才撥給賣家；有問題按「提出問題」，錢繼續保管，由銀行人員處理。</li>
+      </ol>
+    </div>`;
+  if (t.status === "pending_seller") {
+    view.innerHTML = head + `<div class="card"><h2>還不能付款</h2><p>賣家還沒確認交易單。賣家同意後，銀行才會開立付款方式。</p></div>`;
+    return;
+  }
+  if (t.status !== "awaiting_payment") {
+    view.innerHTML = head + `<div class="card center"><div style="font-size:40px">✅</div><h2>已經付款</h2>
+      <p class="small">錢在華南銀行保管中（目前狀態：${esc(t.status_label)}）。</p>
+      <a class="btn primary block" href="#/t/${t.id}?as=buyer">回到交易頁</a></div>` + after;
+    return;
+  }
+  const body = {
+    transfer: `
+      <p class="small">用任何銀行的 ATM、網銀或 App 轉帳都可以。這個帳號只用在這筆交易，金額要剛好 $${money(t.price)}。</p>
+      <div class="vacct" style="margin-top:10px">
+        <small>華南銀行 價金保管帳戶（模擬）</small>
+        <div class="num">${esc(t.virtual_account)}</div>
+        <div class="row"><small>應付金額</small><span class="spacer"></span><b style="font-size:20px">$${money(t.price)}</b></div>
+      </div>
+      <button class="btn block" id="copy-acct">複製帳號</button>`,
+    qr: `
+      <p class="small">用手機上支援 TWQR 的銀行 App 掃描，金額已經帶好。</p>
+      <div class="qr" role="img" aria-label="付款 QR Code 示意">${qrSvg(t.id)}</div>
+      <p class="small muted center">示意圖，比賽期間沒有接真的收款系統</p>`,
+    store: `
+      <p class="small">到超商櫃台或機台，用下面的繳費代碼付款。</p>
+      <div class="vacct" style="margin-top:10px">
+        <small>超商繳費代碼（模擬）</small>
+        <div class="num">HN${esc(t.id)}${esc(t.virtual_account.replace(/\D/g, "").slice(-6))}</div>
+        <div class="row"><small>應付金額</small><span class="spacer"></span><b style="font-size:20px">$${money(t.price)}</b></div>
+      </div>
+      <p class="small muted">繳費後約需要一段時間入帳，入帳後賣家才會看到「銀行保管中」。</p>`,
+  }[method] || "";
+  view.innerHTML = head + `
+    <div class="card">
+      <h2>選擇付款方式</h2>
+      <div class="seg" id="pay-method">${PAY_METHODS.map(([k, label]) => `<button data-m="${k}" class="${k === method ? "on" : ""}">${label}</button>`).join("")}</div>
+      <div style="margin-top:12px">${body}</div>
+      <div class="alert-box ok">🏦 不管用哪一種方式，錢都會進到<b>華南銀行這筆交易的保管帳戶</b>，不會直接給賣家。</div>
+    </div>
+    ${after}
+    <div class="card demo"><h2>Demo 用</h2><button class="btn ghost small" id="pay-done">模擬：付款完成</button></div>`;
+  $("#pay-method").addEventListener("click", (e) => { if (e.target.dataset.m) renderPay(id, e.target.dataset.m); });
+  $("#copy-acct")?.addEventListener("click", () => navigator.clipboard.writeText(t.virtual_account.replace(/\D/g, "")).then(() => toast("已複製帳號")).catch(() => toast("請手動抄寫帳號")));
+  $("#pay-done").addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
+    await api(`/trades/${t.id}/pay`, {});
+    toast("付款完成，錢已在華南銀行保管");
+    renderPay(id);
+  }));
+}
+
+// 付款 QR 的示意圖（不是真的 QR Code）
+function qrSvg(seed) {
+  let h = 0;
+  for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const n = 21, cells = [];
+  const finder = (x, y) => [[0, 0], [n - 7, 0], [0, n - 7]].some(([a, b]) => x >= a && x < a + 7 && y >= b && y < b + 7);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    if (finder(x, y)) continue;
+    h = (h * 1103515245 + 12345) >>> 0;
+    if (h & 0x10000) cells.push(`<rect x="${x}" y="${y}" width="1" height="1"/>`);
+  }
+  const box = (a, b) => `<rect x="${a}" y="${b}" width="7" height="7"/><rect x="${a + 1}" y="${b + 1}" width="5" height="5" fill="#fff"/><rect x="${a + 2}" y="${b + 2}" width="3" height="3"/>`;
+  return `<svg viewBox="-1 -1 ${n + 2} ${n + 2}" width="180" height="180" shape-rendering="crispEdges"><rect x="-1" y="-1" width="${n + 2}" height="${n + 2}" fill="#fff"/><g fill="#1f2328">${box(0, 0)}${box(n - 7, 0)}${box(0, n - 7)}${cells.join("")}</g></svg>`;
+}
+
 // 寄件單據的疑點清單（AI 判斷＋銀行比對），只給買家和銀行看
 function shipFlags(t) {
   const f = t.shipping?.flags || [];
@@ -967,11 +1066,12 @@ function disputeCard(t) {
 async function route() {
   const [path, query] = location.hash.slice(1).split("?");
   const params = new URLSearchParams(query || "");
-  const tab = path.startsWith("/list") || path.startsWith("/t/") ? "list" : path.startsWith("/ops") ? "ops" : "home";
+  const tab = path.startsWith("/list") || path.startsWith("/t/") || path.startsWith("/pay/") ? "list" : path.startsWith("/ops") ? "ops" : "home";
   document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === tab));
   window.scrollTo(0, 0);
   const rep = path.match(/^\/t\/([^/]+)\/report$/);
   if (rep) return renderReport(rep[1], params.get("as") || "buyer");
+  if (path.startsWith("/pay/")) return renderPay(path.slice(5));
   if (path.startsWith("/t/")) return renderTrade(path.slice(3), params.get("as") || "buyer");
   if (path === "/new") return renderNew();
   if (path === "/check") return renderCheck();

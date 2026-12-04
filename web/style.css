@@ -197,6 +197,9 @@ ul.clean { padding-left: 18px; margin: 6px 0; }
 .step.now { color: var(--ink); font-weight: 700; }
 
 .vacct { background: linear-gradient(135deg, #d42a2f, #8f0f15); color: #fff; border-radius: var(--radius); padding: 20px; box-shadow: 0 8px 20px rgba(143, 15, 21, .25); }
+.qr { display: flex; justify-content: center; margin: 12px 0 4px; }
+.qr svg { border-radius: 12px; box-shadow: var(--shadow); }
+.pay-head { border-top: 6px solid var(--brand); }
 .vacct .num { font-size: 21px; font-weight: 700; letter-spacing: 1px; margin: 4px 0; font-variant-numeric: tabular-nums; }
 .vacct small { opacity: .85; }
 
