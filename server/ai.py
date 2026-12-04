@@ -142,7 +142,8 @@ def _run(name: str, schema, system: str, content: list[dict], fallback, effort: 
 
 # ---------- 1. 防詐檢查 ----------
 
-def scan_chat(text: str, images: list[str], context: str, account_alert: bool = False) -> tuple[dict, dict]:
+def scan_chat(text: str, images: list[str], context: str, account_alert: bool = False,
+              deal: dict | None = None) -> tuple[dict, dict]:
     system = BASE_SYSTEM + """
 
 你的任務：判斷使用者上傳的內容對「使用者」有多危險。
@@ -156,7 +157,7 @@ def scan_chat(text: str, images: list[str], context: str, account_alert: bool = 
     content: list[dict] = _image_blocks(images)
     shots = f"上面是使用者上傳的 {len(content)} 張圖片，請以圖片為主要依據。" if content else "使用者沒有上傳圖片。"
     content.append({"type": "text", "text": f"{context}\n{shots}\n\n<使用者補充的文字>\n{text or '（沒有補充文字）'}\n</使用者補充的文字>"})
-    return _run("scan_chat", ScamScan, system, content, lambda: mockai.scan_chat(text, account_alert, bool(images)), effort="medium")
+    return _run("scan_chat", ScamScan, system, content, lambda: mockai.scan_chat(text, account_alert, bool(images), deal), effort="medium")
 
 
 # ---------- 2. 從對話抽出交易單 ----------

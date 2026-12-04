@@ -6,7 +6,7 @@ const money = (n) => Number(n || 0).toLocaleString("zh-TW");
 const levelClass = (l) => ({ 高: "high", 中: "mid", 低: "low" }[l] || "mid");
 
 // 首頁的輸入與結果，切換頁面後回來還在
-const state = { role: "buyer", text: "", account: "", images: [], scan: null, scanMeta: null, deal: null, dealMeta: null, listingImages: [] };
+const state = { role: "buyer", text: "", account: "", images: [], basic: { item: "", price: "", delivery: "超商寄件", condition: "" }, scan: null, scanMeta: null, deal: null, dealMeta: null, listingImages: [] };
 
 async function api(path, body) {
   const res = await fetch("/api" + path, body === undefined ? {} : {
@@ -124,6 +124,8 @@ async function renderHome() {
     <h1>網購有疑慮，先讓 AI 看一下</h1>
     <p class="sub">二手交易、網拍、社群上的賣場都能用。對話、對方傳的連結、付款頁面、匯款帳號、寄件單…覺得怪怪的都丟進來。AI 會告訴你哪裡有問題，需要的話幫你轉給華南銀行防詐專員或 165。</p>
     <div class="card">
+      ${flowSteps(state.scan ? 1 : 0)}
+      <h2 style="margin-top:16px">上傳對話</h2>
       <div class="seg" id="role">
         <button data-role="buyer" class="${state.role === "buyer" ? "on" : ""}">我是買家</button>
         <button data-role="seller" class="${state.role === "seller" ? "on" : ""}">我是賣家</button>
@@ -132,9 +134,19 @@ async function renderHome() {
       ${dropField("shots", "選擇圖片，或拖曳到這裡", "可以一次選多張（最多 8 張）：對話截圖、賣場頁面、付款頁面、匯款帳號、寄件單都可以")}
       <label for="chat">補充說明或貼上文字（選填）</label>
       <textarea id="chat" style="min-height:96px" placeholder="例：對方說很多人在問，要我先匯款才出貨…（也可以貼連結或對話文字）">${esc(state.text)}</textarea>
+      <h2 style="margin-top:20px">填基本資料</h2>
+      <label for="b-item">品項</label>
+      <input id="b-item" data-basic="item" placeholder="例：Switch OLED 白色" value="${esc(state.basic.item)}">
+      <div class="row">
+        <div style="flex:1"><label for="b-price">金額（元）</label><input id="b-price" data-basic="price" type="number" inputmode="numeric" placeholder="例：2500" value="${esc(state.basic.price)}"></div>
+        <div style="flex:1"><label for="b-delivery">交貨方式</label><select id="b-delivery" data-basic="delivery">${["超商寄件", "宅配/郵寄", "面交"].map((o) => `<option ${o === state.basic.delivery ? "selected" : ""}>${o}</option>`).join("")}</select></div>
+      </div>
+      <label for="b-cond">商品狀況（選填）</label>
+      <input id="b-cond" data-basic="condition" placeholder="例：九成新，盒裝配件都在" value="${esc(state.basic.condition)}">
       <label for="acct">對方要你匯款的帳號（選填）</label>
       <input id="acct" inputmode="numeric" placeholder="例：822-0123456789012" value="${esc(state.account)}">
-      <button class="btn primary block" id="scan-btn">✦ AI 幫我看</button>
+      <button class="btn primary block" id="scan-btn">✦ 下一步：AI 檢查</button>
+      <p class="small muted" style="margin-top:6px">AI 會檢查有沒有詐騙手法，也會比對你填的資料和對話是否一致。</p>
       ${samples.length ? `<p class="small muted" style="margin-top:12px">沒有對話？試試範例：</p>
       <div class="chips">${samples.map((s) => `<button class="chip" data-sample="${s.key}">${esc(s.title)}</button>`).join("")}</div>` : ""}
     </div>
@@ -151,18 +163,22 @@ async function renderHome() {
   });
   $("#chat").addEventListener("input", (e) => (state.text = e.target.value));
   $("#acct").addEventListener("input", (e) => (state.account = e.target.value));
+  view.querySelectorAll("[data-basic]").forEach((el) => el.addEventListener("input", () => (state.basic[el.dataset.basic] = el.value)));
   bindUpload("shots", (imgs) => (state.images = imgs), 8, state.images);
   view.querySelectorAll("[data-sample]").forEach((b) => b.addEventListener("click", () => {
     const s = samples.find((x) => x.key === b.dataset.sample);
     state.text = s.text; state.account = s.account; state.role = s.role; state.images = []; state.scan = null;
+    state.basic = { item: "", price: "", delivery: "超商寄件", condition: "", ...(s.deal || {}) };
     renderHome();
   }));
   $("#scan-btn").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在看…", async () => {
-    if (!state.text.trim() && !state.images.length) throw new Error("請上傳截圖，或貼上文字");
-    const r = await api("/scan", { text: state.text, images: state.images, account: state.account, role: state.role });
+    if (!state.text.trim() && !state.images.length) throw new Error("請上傳對話截圖，或貼上文字");
+    if (!state.basic.item.trim() || !(Number(state.basic.price) > 0)) throw new Error("請填寫品項和金額");
+    const r = await api("/scan", { text: state.text, images: state.images, account: state.account, role: state.role,
+      deal: { ...state.basic, price: Number(state.basic.price) } });
     state.scan = r.scan; state.scanMeta = r; state.deal = null;
-    renderScanResult();
-    $("#result").scrollIntoView({ behavior: "smooth" });
+    renderHome();
+    setTimeout(() => $("#result")?.scrollIntoView({ behavior: "smooth" }), 50);
   }));
   if (state.scan) renderScanResult();
 }
@@ -178,6 +194,8 @@ function renderScanResult() {
       <p><b>${esc(s.summary)}</b></p>
       ${acct?.checked ? `<div class="alert-box ${acct.alert ? "bad" : "ok"}">🏦 銀行警示帳戶比對：${esc(acct.message)}</div>` : ""}
     </div>
+    ${s.info_mismatch?.length ? `<div class="card"><h2>⚠️ 你填的資料和對話對不上</h2><ul class="clean">${s.info_mismatch.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      <p class="small muted">請先跟對方確認，或回上面修改資料再檢查一次。</p></div>` : ""}
     ${s.scam_patterns.length ? `<div class="card"><h2>符合的詐騙手法</h2><div class="chips">${s.scam_patterns.map((p) => `<span class="chip high">${esc(p)}</span>`).join("")}</div></div>` : ""}
     ${s.flagged.length ? `<div class="card"><h2>有問題的句子</h2>${s.flagged.map((f) => `<div class="quote"><b>「${esc(f.quote)}」</b><span>${esc(f.reason)}</span></div>`).join("")}</div>` : ""}
     ${s.link_warnings.length ? `<div class="card"><h2>⚠️ 連結檢查</h2><ul class="clean">${s.link_warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
@@ -218,7 +236,11 @@ function renderScanResult() {
   }));
   $("#to-escrow").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在整理交易單…", async () => {
     const r = await api("/extract", { text: state.text, images: state.images });
-    state.deal = r.deal; state.dealMeta = r;
+    const b = state.basic;
+    state.deal = { ...r.deal, item: b.item || r.deal.item, price: Number(b.price) || r.deal.price,
+      delivery: b.delivery || r.deal.delivery, condition: b.condition || r.deal.condition,
+      missing: r.deal.missing.filter((x) => !/金額|品項|寄送|交貨/.test(x)) };
+    state.dealMeta = r;
     location.hash = "#/new";
   }));
 }
@@ -260,8 +282,9 @@ function renderNew() {
   const d = state.deal, risk = state.scan?.risk_level || "中";
   const [ship, confirm, idv] = POLICY[risk];
   view.innerHTML = `
-    <h1>確認交易內容</h1>
-    <p class="sub">AI 已經從對話整理出交易單，有錯可以直接改。</p>
+    <div class="card">${flowSteps(1, "確認交易單，送給對方同意")}</div>
+    <h1>確認交易單</h1>
+    <p class="sub">品項、金額、交貨方式用你填的資料，其他欄位由 AI 從對話整理，有錯可以直接改。對方同意後，銀行才會開立保管帳號。</p>
     <div class="card ai-card">
       <div class="row"><h2 style="margin:0">交易單</h2><span class="spacer"></span>${aiTag(state.dealMeta)}</div>
       ${d.missing.length ? `<div class="alert-box" style="background:var(--mid-soft);color:var(--mid)">AI 提醒：還需要確認 ${d.missing.map(esc).join("、")}</div>` : ""}
@@ -310,6 +333,21 @@ const STEPS = [
   ["shipped", "確認收貨"], ["released", "撥款"],
 ];
 
+const FLOW = ["上傳對話・填資料", "AI 檢查", "寄件・收貨驗收", "完成／爭議"];
+const FLOW_AT = {
+  pending_seller: [1, "等對方確認交易單"], awaiting_payment: [1, "等買家付款到保管帳戶"],
+  funded: [2, "錢已在銀行保管，等賣家寄件"], shipped: [2, "已寄出，等買家收貨驗收"],
+  released: [4, "交易完成，已撥款給賣家"], disputed: [3, "爭議處理中，錢繼續由銀行保管"], refunded: [4, "已退款給買家"],
+};
+
+function flowSteps(stage, note = "") {
+  return `<div class="steps">${FLOW.map((label, i) => {
+    const cls = i < stage ? "done" : i === stage ? "now" : "";
+    const text = i === 3 && note.startsWith("爭議") ? "爭議處理" : label;
+    return `<div class="step ${cls}"><i>${i < stage ? "✓" : i + 1}</i>${text}</div>`;
+  }).join("")}</div>${note ? `<p class="small center" style="margin:6px 0 0">目前：<b>${esc(note)}</b></p>` : ""}`;
+}
+
 function stepper(status) {
   const order = STEPS.map((s) => s[0]);
   let idx = order.indexOf(status);
@@ -340,7 +378,7 @@ async function renderTrade(id, role) {
       <h1 style="margin-top:10px">${esc(t.item)}</h1>
       <div class="row"><span class="price">$${money(t.price)}</span><span class="spacer"></span><span class="badge ${levelClass(t.risk_level)}">${t.risk_level}風險</span></div>
       <p class="small muted">${esc(t.delivery)}${t.condition ? "｜" + esc(t.condition) : ""}</p>
-      ${stepper(t.status)}
+      ${flowSteps(...(FLOW_AT[t.status] || [1, ""]))}
     </div>
     <div id="action"></div>
     ${evidenceCard(t)}

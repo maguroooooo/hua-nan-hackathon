@@ -40,7 +40,22 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"[\n。！？!?]", text) if s.strip()]
 
 
-def scan_chat(text: str, account_alert: bool = False, has_images: bool = False) -> ScamScan:
+def _mismatch(text: str, deal: dict | None) -> list[str]:
+    """示範模式：只比對金額和交貨方式。"""
+    d, out = deal or {}, []
+    prices = [int(p.replace(",", "")) for p in PRICE_RE.findall(text or "")]
+    try:
+        mine = int(d.get("price") or 0)
+    except (TypeError, ValueError):
+        mine = 0
+    if mine and prices and mine not in prices:
+        out.append(f"你填的金額是 {mine:,} 元，對話裡出現的是 {'、'.join(f'{p:,}' for p in prices[:3])} 元")
+    if d.get("delivery") == "面交" and re.search(r"不面交|不能面交|沒辦法面交|只能寄", text or ""):
+        out.append("你填的是面交，但對話裡對方說不能面交、只能寄")
+    return out
+
+
+def scan_chat(text: str, account_alert: bool = False, has_images: bool = False, deal: dict | None = None) -> ScamScan:
     if has_images and not (text or "").strip() and not account_alert:
         return ScamScan(
             content_type="截圖", risk_level="中", risk_score=40,
@@ -50,7 +65,7 @@ def scan_chat(text: str, account_alert: bool = False, has_images: bool = False) 
             advice=["連上 AI 後再檢查一次，或把截圖裡的對話貼成文字。",
                     "請對方改用價金保管：錢先放在銀行，收到貨才撥款。",
                     "有疑慮可以撥打 165 反詐騙專線查詢。"],
-            recommend_escrow=True,
+            recommend_escrow=True, info_mismatch=[],
         )
     score = 60 if account_alert else 0
     patterns: list[str] = []
@@ -96,6 +111,7 @@ def scan_chat(text: str, account_alert: bool = False, has_images: bool = False) 
         price_note="示範模式無法估計行情，請自己比對同款商品的二手價格。",
         advice=advice[:4],
         recommend_escrow=True,
+        info_mismatch=_mismatch(text, deal),
     )
 
 

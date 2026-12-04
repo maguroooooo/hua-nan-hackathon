@@ -20,6 +20,7 @@ class ScamScan(BaseModel):
     price_note: str = Field(description="價格跟行情比起來是否異常；無法判斷就寫無法判斷")
     advice: list[str] = Field(description="給使用者的具體建議，2 到 4 條")
     recommend_escrow: bool = Field(description="是否建議改用價金保管")
+    info_mismatch: list[str] = Field(description="使用者填的交易資料（品項、金額、交貨方式、商品狀況）和截圖或對話對不上的地方，每點一句；沒有提供資料或都一致就空陣列")
 
 
 class Deal(BaseModel):

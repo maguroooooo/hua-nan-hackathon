@@ -37,6 +37,7 @@ class ScanIn(BaseModel):
     images: list[str] = []
     account: str = ""
     role: str = "buyer"
+    deal: dict | None = None  # 使用者在第一步填的基本資料：item、price、delivery、condition
 
 
 class ExtractIn(BaseModel):
@@ -138,7 +139,12 @@ def scan(body: ScanIn):
     account_check = store.check_account(body.account)
     if account_check.get("checked"):
         context += f"\n對方要求匯款的帳戶：{body.account}（銀行比對結果：{account_check['message']}）"
-    result, meta = ai.scan_chat(body.text, body.images, context, bool(account_check.get("alert")))
+    d = body.deal or {}
+    if any(d.get(k) for k in ("item", "price", "delivery", "condition")):
+        context += (f"\n使用者填的交易資料：品項 {d.get('item') or '未填'}、金額 {d.get('price') or '未填'} 元、"
+                    f"交貨方式 {d.get('delivery') or '未填'}、商品狀況 {d.get('condition') or '未填'}。"
+                    "請和截圖、對話比對，把對不上的地方列在 info_mismatch。")
+    result, meta = ai.scan_chat(body.text, body.images, context, bool(account_check.get("alert")), d)
     if account_check.get("alert"):
         # 警示帳戶是銀行端的確定資料，直接拉到最高風險
         result["risk_level"] = "高"
