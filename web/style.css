@@ -155,8 +155,8 @@ label.check input { width: 18px; height: 18px; accent-color: var(--brand); }
 .trust h2 { color: var(--brand); margin: 0; }
 .trust summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; }
 .trust summary::-webkit-details-marker { display: none; }
-.trust summary::after { content: "展開 ▾"; flex: none; font-size: 13px; font-weight: 700; color: var(--brand); }
-.trust[open] summary::after { content: "收起 ▴"; }
+.trust summary::after { content: "展開 ◂"; flex: none; font-size: 13px; font-weight: 700; color: var(--brand); }
+.trust[open] summary::after { content: "收起 ▾"; }
 .trust[open] summary { margin-bottom: 10px; }
 .report h1 { font-size: 24px; }
 .report h2 { font-size: 17px; margin-top: 18px; border-bottom: 2px solid var(--brand-soft); padding-bottom: 4px; }
@@ -174,8 +174,8 @@ table.kv td { padding: 5px 0; word-break: break-all; }
 }
 .evidence summary { cursor: pointer; list-style: none; }
 .evidence summary::-webkit-details-marker { display: none; }
-.evidence summary::after { content: "展開 ▾"; float: right; font-size: 12px; color: var(--brand); font-weight: 700; }
-.evidence[open] summary::after { content: "收起 ▴"; }
+.evidence summary::after { content: "展開 ◂"; float: right; font-size: 12px; color: var(--brand); font-weight: 700; }
+.evidence[open] summary::after { content: "收起 ▾"; }
 .trust li { margin-bottom: 6px; }
 ol.clean { padding-left: 20px; }
 ol.clean li { margin-bottom: 6px; }
