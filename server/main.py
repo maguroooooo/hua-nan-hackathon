@@ -20,9 +20,12 @@ def _load_env() -> None:
         return
     for line in env.read_text("utf-8").splitlines():
         line = line.strip()
+        if line.startswith("export "):  # 可以直接貼 Workshop Studio 給的 export 那幾行
+            line = line[len("export "):].strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+            # 同一個名字出現兩次時，以後面的為準（貼新的金鑰在檔案最後就會蓋掉舊的）
+            os.environ[k.strip()] = v.strip().strip('"').strip("'")
 
 
 _load_env()

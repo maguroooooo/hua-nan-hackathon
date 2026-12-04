@@ -25,7 +25,7 @@ from .schemas import (
 
 log = logging.getLogger("ai")
 
-REGION = os.getenv("AWS_REGION", "us-east-1")
+REGION = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "us-east-1"
 MODEL = os.getenv("BEDROCK_MODEL", "anthropic.claude-opus-5-5")
 MODE = os.getenv("AI_MODE", "auto")  # auto | bedrock | mock
 
