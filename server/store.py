@@ -123,7 +123,7 @@ def _out(t: dict) -> dict:
 
 def _evidence(text: str, images: list[str]) -> dict | None:
     """建立交易時的原始對話與截圖，存下來當證據（不是交易依據）。指紋用來證明之後沒有被改過。"""
-    text, images = (text or "")[:5000], [x for x in images if x.startswith("data:image/")][:4]
+    text, images = (text or "")[:5000], [x for x in images if x.startswith("data:image/")][:8]
     if not text.strip() and not images:
         return None
     h = hashlib.sha256(text.encode("utf-8"))

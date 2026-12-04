@@ -41,6 +41,17 @@ def _sentences(text: str) -> list[str]:
 
 
 def scan_chat(text: str, account_alert: bool = False, has_images: bool = False) -> ScamScan:
+    if has_images and not (text or "").strip() and not account_alert:
+        return ScamScan(
+            content_type="截圖", risk_level="中", risk_score=40,
+            summary="示範模式看不懂圖片內容；連上 AI 後會直接從截圖判斷。確認之前先不要匯款。",
+            scam_patterns=[], flagged=[], link_warnings=[],
+            price_note="示範模式無法估計行情。",
+            advice=["連上 AI 後再檢查一次，或把截圖裡的對話貼成文字。",
+                    "請對方改用價金保管：錢先放在銀行，收到貨才撥款。",
+                    "有疑慮可以撥打 165 反詐騙專線查詢。"],
+            recommend_escrow=True,
+        )
     score = 60 if account_alert else 0
     patterns: list[str] = []
     flagged: list[Flag] = []

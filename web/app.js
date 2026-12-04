@@ -66,14 +66,46 @@ function uploadField(id, label, multiple = true) {
   return `<label class="upload">📎 ${label}<input type="file" id="${id}" accept="image/*" ${multiple ? "multiple" : ""}></label><div id="${id}-thumbs"></div>`;
 }
 
-function bindUpload(id, onChange, max = 3) {
+// 圖片上傳：可以一次選多張、分次加選、刪掉其中一張，也可以拖曳到 .drop 區塊
+function bindUpload(id, onChange, max = 3, initial = []) {
   const input = $("#" + id);
   if (!input) return;
-  input.addEventListener("change", async () => {
-    const imgs = await readImages(input.files, max);
-    $("#" + id + "-thumbs").innerHTML = thumbs(imgs);
-    onChange(imgs);
-  });
+  const box = $("#" + id + "-thumbs");
+  let list = initial.slice(0, max);
+  const render = () => {
+    box.innerHTML = list.length ? `<div class="thumbs">${list.map((s, i) => `<span class="thumb"><img src="${s}" alt="已選的第 ${i + 1} 張圖片">${max > 1
+      ? `<button type="button" class="rm" data-rm="${i}" aria-label="移除第 ${i + 1} 張">×</button>` : ""}</span>`).join("")}</div>
+      ${max > 1 ? `<p class="small muted" style="margin-top:4px">已選 ${list.length}／${max} 張${list.length < max ? "，可以再加" : ""}</p>` : ""}` : "";
+    box.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => {
+      list.splice(Number(b.dataset.rm), 1); render(); onChange(list);
+    }));
+  };
+  const add = async (files) => {
+    files = [...files].filter((f) => f.type.startsWith("image/"));
+    if (!files.length) return;
+    if (max > 1 && list.length + files.length > max) toast(`最多 ${max} 張，多的沒有加進來`);
+    const imgs = await readImages(files, max > 1 ? max - list.length : 1);
+    list = max > 1 ? list.concat(imgs).slice(0, max) : imgs;
+    render(); onChange(list);
+  };
+  input.addEventListener("change", async () => { await add(input.files); input.value = ""; });
+  const zone = input.closest(".drop");
+  if (zone) {
+    zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
+    zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+    zone.addEventListener("drop", (e) => { e.preventDefault(); zone.classList.remove("over"); add(e.dataTransfer.files); });
+  }
+  render();
+}
+
+function dropField(id, title, hint) {
+  return `<label class="drop" for="${id}">
+      <span class="drop-icon" aria-hidden="true">📷</span>
+      <b>${title}</b>
+      <span class="small muted">${hint}</span>
+      <input type="file" id="${id}" accept="image/*" multiple>
+    </label>
+    <div id="${id}-thumbs"></div>`;
 }
 
 // ---------------- 首頁：防詐檢查 ----------------
@@ -96,9 +128,10 @@ async function renderHome() {
         <button data-role="buyer" class="${state.role === "buyer" ? "on" : ""}">我是買家</button>
         <button data-role="seller" class="${state.role === "seller" ? "on" : ""}">我是賣家</button>
       </div>
-      <label for="chat">對話、訊息或連結</label>
-      <textarea id="chat" placeholder="例：賣家：你先匯款我今天就寄出…（也可以貼連結或簡訊）">${esc(state.text)}</textarea>
-      ${uploadField("shots", "上傳截圖或照片：對話、付款頁面、單據都可以（最多 4 張）")}
+      <p class="field-title">上傳截圖或照片</p>
+      ${dropField("shots", "選擇圖片，或拖曳到這裡", "可以一次選多張（最多 8 張）：對話截圖、賣場頁面、付款頁面、匯款帳號、寄件單都可以")}
+      <label for="chat">補充說明或貼上文字（選填）</label>
+      <textarea id="chat" style="min-height:96px" placeholder="例：對方說很多人在問，要我先匯款才出貨…（也可以貼連結或對話文字）">${esc(state.text)}</textarea>
       <label for="acct">對方要你匯款的帳號（選填）</label>
       <input id="acct" inputmode="numeric" placeholder="例：822-0123456789012" value="${esc(state.account)}">
       <button class="btn primary block" id="scan-btn">✦ AI 幫我看</button>
@@ -109,7 +142,6 @@ async function renderHome() {
     <div id="result" class="home-result"></div>
     <div class="home-side">${trustCard()}</div>
     </div>`;
-  $("#shots-thumbs").innerHTML = thumbs(state.images);
 
   $("#role").addEventListener("click", (e) => {
     const r = e.target.dataset.role;
@@ -119,14 +151,14 @@ async function renderHome() {
   });
   $("#chat").addEventListener("input", (e) => (state.text = e.target.value));
   $("#acct").addEventListener("input", (e) => (state.account = e.target.value));
-  bindUpload("shots", (imgs) => (state.images = imgs), 4);
+  bindUpload("shots", (imgs) => (state.images = imgs), 8, state.images);
   view.querySelectorAll("[data-sample]").forEach((b) => b.addEventListener("click", () => {
     const s = samples.find((x) => x.key === b.dataset.sample);
     state.text = s.text; state.account = s.account; state.role = s.role; state.images = []; state.scan = null;
     renderHome();
   }));
   $("#scan-btn").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在看…", async () => {
-    if (!state.text.trim() && !state.images.length) throw new Error("請貼上內容或上傳截圖");
+    if (!state.text.trim() && !state.images.length) throw new Error("請上傳截圖，或貼上文字");
     const r = await api("/scan", { text: state.text, images: state.images, account: state.account, role: state.role });
     state.scan = r.scan; state.scanMeta = r; state.deal = null;
     renderScanResult();
@@ -363,8 +395,9 @@ function concernCard(t, role) {
   return `<div class="card">
     <h2>🤔 有疑慮？傳上來</h2>
     <p class="small muted">對方或「客服」傳來的訊息、連結、付款通知、截圖，覺得怪怪的都丟進來。AI 會跟這筆交易的保管帳號比對，銀行人員也看得到；判斷高風險時，期限到了不會自動撥款。</p>
+    ${dropField("c-img", "選擇截圖，或拖曳到這裡", "可以一次選多張（最多 8 張）")}
+    <label for="c-text">補充說明或貼上文字（選填）</label>
     <textarea id="c-text" style="min-height:70px" placeholder="例：有人說保管帳號換了，要我改匯到…"></textarea>
-    ${uploadField("c-img", "截圖或照片（最多 4 張）")}
     <div class="chips" style="margin:8px 0"><button class="chip" id="c-sample">範例：${role === "seller" ? "要賣家付解凍費" : "假的保管通知"}</button></div>
     <button class="btn block" id="c-btn">✦ AI 幫我看</button>
     <div id="c-out"></div>
@@ -386,7 +419,7 @@ function concernResult(r) {
 
 function bindConcern(t, role) {
   let imgs = [];
-  bindUpload("c-img", (x) => (imgs = x), 4);
+  bindUpload("c-img", (x) => (imgs = x), 8);
   $("#c-sample").addEventListener("click", () => ($("#c-text").value = CONCERN_SAMPLE[role] || CONCERN_SAMPLE.buyer));
   $("#c-btn").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在看…", async () => {
     const text = $("#c-text").value;

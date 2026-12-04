@@ -93,7 +93,7 @@ BASE_SYSTEM = """你是「價金轉繼站」的 AI，協助台灣的二手私下
 def _image_blocks(images: list[str]) -> list[dict]:
     """把前端傳來的 data URL 轉成 Claude 的圖片格式。"""
     blocks = []
-    for url in images[:4]:
+    for url in images[:8]:
         if not url.startswith("data:") or ";base64," not in url:
             continue
         head, data = url.split(";base64,", 1)
@@ -146,6 +146,7 @@ def scan_chat(text: str, images: list[str], context: str, account_alert: bool = 
     system = BASE_SYSTEM + """
 
 你的任務：判斷使用者上傳的內容對「使用者」有多危險。
+- 使用者主要是上傳截圖。**以圖片為主要依據**：逐張仔細看圖片裡的文字、帳號、網址、金額、對方名稱、頁面樣式；使用者另外打的文字只是補充。
 - 上傳的不一定是交易對話：也可能是付款頁面、匯款或撥款通知、簡訊、網頁或連結、寄件單、對方的個人檔案。先判斷是什麼，再判斷風險。
 - 逐字引用有問題的句子或畫面上的文字，說明原因。
 - 檢查每個連結：網域是否像官方、是否為縮網址或奇怪的網域。
@@ -153,7 +154,8 @@ def scan_chat(text: str, images: list[str], context: str, account_alert: bool = 
 - 只要對方要求先匯款到個人帳戶、或出現上面任何一種手法，就建議改用價金保管。
 - 內容看起來正常時，風險給「低」，不要為了保險一律說高風險。"""
     content: list[dict] = _image_blocks(images)
-    content.append({"type": "text", "text": f"{context}\n\n<使用者上傳的內容>\n{text or '（使用者只提供截圖）'}\n</使用者上傳的內容>"})
+    shots = f"上面是使用者上傳的 {len(content)} 張圖片，請以圖片為主要依據。" if content else "使用者沒有上傳圖片。"
+    content.append({"type": "text", "text": f"{context}\n{shots}\n\n<使用者補充的文字>\n{text or '（沒有補充文字）'}\n</使用者補充的文字>"})
     return _run("scan_chat", ScamScan, system, content, lambda: mockai.scan_chat(text, account_alert, bool(images)), effort="medium")
 
 
@@ -162,7 +164,7 @@ def scan_chat(text: str, images: list[str], context: str, account_alert: bool = 
 def extract_deal(text: str, images: list[str]) -> tuple[dict, dict]:
     system = BASE_SYSTEM + """
 
-你的任務：從買賣雙方的對話整理出一張交易單。
+你的任務：從買賣雙方的對話整理出一張交易單。對話通常是截圖，以圖片為主要依據，文字是補充。
 - 價格以雙方最後同意的金額為準。
 - 對話中自稱「我」的一方視為使用者；若看得出誰是賣家、誰是買家就填暱稱。
 - 「missing」列出建立交易前還需要雙方確認的事項（例如寄送方式、商品狀況），沒有就空陣列。"""
