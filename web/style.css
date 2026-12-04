@@ -117,6 +117,10 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--brand); bor
 .alert-box.bad { background: var(--high); color: #fff; }
 .alert-box.ok { background: var(--low-soft); color: var(--low); }
 .alert-box.warn { background: var(--mid-soft); color: var(--ink); }
+.trust { background: var(--brand-soft); }
+.trust li { margin-bottom: 6px; }
+ol.clean { padding-left: 20px; }
+ol.clean li { margin-bottom: 6px; }
 ul.clean { padding-left: 18px; margin: 6px 0; }
 
 .badge { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }

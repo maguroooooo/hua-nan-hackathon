@@ -16,6 +16,7 @@ from pathlib import Path
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 TRADES_FILE = DATA / "trades.json"
+CASES_FILE = DATA / "cases.json"
 
 STATUS_LABEL = {
     "pending_seller": "待賣家同意",
@@ -55,6 +56,36 @@ def _save() -> None:
 
 
 _load()
+
+# 防詐諮詢案件：網購有疑慮、或已經被騙的人，把 AI 檢查結果交給華南銀行防詐專員（模擬）
+_cases: list[dict] = json.loads(CASES_FILE.read_text("utf-8")) if CASES_FILE.exists() else []
+
+
+def _save_cases() -> None:
+    CASES_FILE.write_text(json.dumps(_cases, ensure_ascii=False, indent=1), "utf-8")
+
+
+def add_case(rec: dict) -> dict:
+    c = {"id": "C" + secrets.token_hex(2).upper(), "time": _now(), "status": "待聯繫", "reply": "", **rec}
+    with _lock:
+        _cases.insert(0, c)
+        _save_cases()
+    return c
+
+
+def all_cases() -> list[dict]:
+    return _cases
+
+
+def reply_case(cid: str, note: str) -> dict:
+    with _lock:
+        c = next((x for x in _cases if x["id"] == cid.upper()), None)
+        if not c:
+            raise FlowError("找不到這個案件")
+        c["status"] = "已回覆"
+        c["reply"] = note
+        _save_cases()
+        return c
 
 _alert = json.loads((DATA / "alert_accounts.json").read_text("utf-8"))
 ALERT_ACCOUNTS = {re.sub(r"\D", "", a["account"]): a for a in _alert["accounts"]}
@@ -224,7 +255,8 @@ def ship(t: dict, tracking_no: str, carrier: str) -> None:
         _event(t, "銀行", "寄件單據有疑點，期限到了不會自動撥款，會交給銀行人員確認")
         _event(t, "系統", f"買家請在 {t['confirm_deadline']} 前確認收貨，收到後請仔細檢查")
     else:
-        _event(t, "系統", f"買家請在 {t['confirm_deadline']} 前確認收貨，期限內沒提出問題會自動撥款")
+        _event(t, "系統", f"買家請在 {t['confirm_deadline']} 前確認收貨" +
+               ("，收到後請仔細檢查" if t.get("hold") else "，期限內沒提出問題會自動撥款"))
 
 
 def confirm(t: dict) -> None:
@@ -260,17 +292,47 @@ def resolve(t: dict, outcome: str, note: str) -> None:
     t["dispute"]["resolution"] = outcome
 
 
+def _digits(s: str) -> str:
+    return re.sub(r"\D", "", s or "")
+
+
+def accounts_in(text: str) -> list[str]:
+    """從文字裡找出像銀行帳號的數字（10 碼以上，可含 - 或空白、括號）。"""
+    found = re.findall(r"[\d(][\d\s()-]{8,}\d", text or "")
+    return list(dict.fromkeys(a.strip() for a in found if len(_digits(a)) >= 10))
+
+
+def is_escrow_account(t: dict, account: str) -> bool:
+    mine = _digits(t["virtual_account"])
+    d = _digits(account)
+    return d == mine or d == mine[3:]
+
+
+def add_concern(t: dict, role: str, record: dict) -> None:
+    """交易中任何一方上傳的可疑內容。細節只給上傳的人和銀行看；高風險時期限到了不自動撥款。"""
+    by = "賣家" if role == "seller" else "買家"
+    t.setdefault("concerns", []).append({"by": by, "time": _now(), **record})
+    level = record.get("risk_level")
+    if level == "高" and t["status"] not in ("released", "refunded"):
+        t["hold"] = True
+        _event(t, "銀行", f"{by}回報了可疑內容，AI 判斷高風險。這筆交易期限到了不會自動撥款，會交給銀行人員確認")
+    else:
+        _event(t, "系統", f"{by}上傳了有疑慮的內容請 AI 檢查（{level}風險）")
+
+
 def simulate_deadline(t: dict) -> None:
     """Demo 用：模擬期限到了。"""
     if t["status"] == "funded":
         t["status"] = "refunded"
         _event(t, "系統", "賣家超過出貨期限沒有出貨")
         _event(t, "銀行", f"已自動退款 {t['price']:,} 元給買家")
-    elif t["status"] == "shipped" and (t.get("shipping") or {}).get("suspicious"):
+    elif t["status"] == "shipped" and ((t.get("shipping") or {}).get("suspicious") or t.get("hold")):
+        why = "、".join(x for x, on in (("寄件單據有疑點", (t.get("shipping") or {}).get("suspicious")),
+                                         ("有人回報高風險的可疑內容", t.get("hold"))) if on)
         t["status"] = "disputed"
-        t["dispute"] = {"by": "系統", "reason": "寄件單據有疑點，期限到了沒有自動撥款",
+        t["dispute"] = {"by": "系統", "reason": f"{why}，期限到了沒有自動撥款",
                         "buyer_text": "", "seller_text": "", "images": [], "ai_summary": None, "resolution": None}
-        _event(t, "系統", "收貨確認期限到了，但寄件單據有疑點，不自動撥款")
+        _event(t, "系統", f"收貨確認期限到了，但{why}，不自動撥款")
         _event(t, "銀行", "款項繼續保管，轉給銀行人員確認")
     elif t["status"] == "shipped":
         t["status"] = "released"

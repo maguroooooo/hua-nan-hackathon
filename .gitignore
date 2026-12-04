@@ -2,4 +2,5 @@
 __pycache__/
 .env
 data/trades.json
+data/cases.json
 .DS_Store

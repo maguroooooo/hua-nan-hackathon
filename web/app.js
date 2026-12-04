@@ -81,23 +81,24 @@ function bindUpload(id, onChange, max = 3) {
 async function renderHome() {
   const samples = await api("/samples").catch(() => []);
   view.innerHTML = `
-    <h1>匯款前，先讓 AI 看一下</h1>
-    <p class="sub">把 FB、LINE 上的交易對話貼上來或上傳截圖，AI 會告訴你哪裡有問題，並幫你改用銀行保管付款。</p>
+    <h1>網購有疑慮，先讓 AI 看一下</h1>
+    <p class="sub">二手交易、網拍、社群上的賣場都能用。對話、對方傳的連結、付款頁面、匯款帳號、寄件單…覺得怪怪的都丟進來。AI 會告訴你哪裡有問題，需要的話幫你轉給華南銀行防詐專員或 165。</p>
     <div class="card">
       <div class="seg" id="role">
         <button data-role="buyer" class="${state.role === "buyer" ? "on" : ""}">我是買家</button>
         <button data-role="seller" class="${state.role === "seller" ? "on" : ""}">我是賣家</button>
       </div>
-      <label for="chat">交易對話</label>
-      <textarea id="chat" placeholder="例：賣家：你先匯款我今天就寄出…">${esc(state.text)}</textarea>
-      ${uploadField("shots", "上傳對話截圖（最多 3 張）")}
+      <label for="chat">對話、訊息或連結</label>
+      <textarea id="chat" placeholder="例：賣家：你先匯款我今天就寄出…（也可以貼連結或簡訊）">${esc(state.text)}</textarea>
+      ${uploadField("shots", "上傳截圖或照片：對話、付款頁面、單據都可以（最多 4 張）")}
       <label for="acct">對方要你匯款的帳號（選填）</label>
       <input id="acct" inputmode="numeric" placeholder="例：822-0123456789012" value="${esc(state.account)}">
-      <button class="btn primary block" id="scan-btn">✦ AI 檢查這段對話</button>
+      <button class="btn primary block" id="scan-btn">✦ AI 幫我看</button>
       ${samples.length ? `<p class="small muted" style="margin-top:12px">沒有對話？試試範例：</p>
       <div class="chips">${samples.map((s) => `<button class="chip" data-sample="${s.key}">${esc(s.title)}</button>`).join("")}</div>` : ""}
     </div>
-    <div id="result"></div>`;
+    <div id="result"></div>
+    ${trustCard()}`;
   $("#shots-thumbs").innerHTML = thumbs(state.images);
 
   $("#role").addEventListener("click", (e) => {
@@ -108,14 +109,14 @@ async function renderHome() {
   });
   $("#chat").addEventListener("input", (e) => (state.text = e.target.value));
   $("#acct").addEventListener("input", (e) => (state.account = e.target.value));
-  bindUpload("shots", (imgs) => (state.images = imgs));
+  bindUpload("shots", (imgs) => (state.images = imgs), 4);
   view.querySelectorAll("[data-sample]").forEach((b) => b.addEventListener("click", () => {
     const s = samples.find((x) => x.key === b.dataset.sample);
     state.text = s.text; state.account = s.account; state.role = s.role; state.images = []; state.scan = null;
     renderHome();
   }));
-  $("#scan-btn").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在讀對話…", async () => {
-    if (!state.text.trim() && !state.images.length) throw new Error("請貼上對話或上傳截圖");
+  $("#scan-btn").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在看…", async () => {
+    if (!state.text.trim() && !state.images.length) throw new Error("請貼上內容或上傳截圖");
     const r = await api("/scan", { text: state.text, images: state.images, account: state.account, role: state.role });
     state.scan = r.scan; state.scanMeta = r; state.deal = null;
     renderScanResult();
@@ -129,7 +130,7 @@ function renderScanResult() {
   const acct = m.account_check;
   $("#result").innerHTML = `
     <div class="risk ${lc}">
-      <div class="row"><span class="small">風險等級</span><span class="spacer"></span>${aiTag(m)}</div>
+      <div class="row"><span class="small">風險等級${s.content_type ? "｜AI 判斷這是：" + esc(s.content_type) : ""}</span><span class="spacer"></span>${aiTag(m)}</div>
       <div class="level">${esc(s.risk_level)}風險</div>
       <div class="meter"><i style="width:${Math.max(4, s.risk_score)}%"></i></div>
       <p><b>${esc(s.summary)}</b></p>
@@ -142,16 +143,70 @@ function renderScanResult() {
       <h2>價格</h2><p>${esc(s.price_note)}</p>
       <h3>建議你這樣做</h3><ul class="clean">${s.advice.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
     </div>
-    <div class="card" style="background:var(--brand-soft)">
+    <div class="card">
+      <h2>接下來怎麼辦？</h2>
+      <div class="seg" id="paid">
+        <button data-paid="0" class="on">還沒付錢</button>
+        <button data-paid="1">已經匯款了</button>
+      </div>
+      <div id="help-steps"></div>
+      <button class="btn block" id="to-hn" style="margin-top:10px">🏦 交給華南銀行防詐專員</button>
+      <p class="small muted" style="margin-top:6px">專員會看 AI 的檢查結果，在「我的交易」回覆你。銀行不會在 LINE、電話裡跟你要密碼或驗證碼。</p>
+      <div id="case-out"></div>
+    </div>
+    <div class="card" id="escrow-card" style="background:var(--brand-soft)">
       <h2>改用「匯款到銀行保管，收到貨才撥款」</h2>
       <p class="small">一樣用轉帳付款，但錢先放在華南銀行，${state.role === "buyer" ? "你收到貨確認沒問題才會撥給賣家。" : "買家付款後你就能確認錢已經進來，再出貨。"}</p>
       <button class="btn primary block" id="to-escrow">建立保管交易 →</button>
     </div>`;
+  let paid = false;
+  const showSteps = () => {
+    $("#help-steps").innerHTML = helpSteps(paid);
+    $("#escrow-card").style.display = paid ? "none" : "";
+    $("#paid").querySelectorAll("button").forEach((b) => b.classList.toggle("on", (b.dataset.paid === "1") === paid));
+  };
+  $("#paid").addEventListener("click", (e) => { if (e.target.dataset.paid) { paid = e.target.dataset.paid === "1"; showSteps(); } });
+  showSteps();
+  $("#to-hn").addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
+    const c = await api("/cases", { paid, risk_level: s.risk_level, content_type: s.content_type || "", summary: s.summary,
+      scam_patterns: s.scam_patterns, text: state.text });
+    $("#case-out").innerHTML = `<div class="alert-box ok" style="margin-top:10px">已轉給華南銀行防詐專員，案件編號 <b>${esc(c.id)}</b>。
+      ${paid ? "已匯款的案件會優先處理，但<b>請先打 165 報案</b>，警察通報後銀行才能暫停對方帳戶。" : "專員回覆會出現在「我的交易」。"}</div>`;
+    $("#to-hn").disabled = true;
+  }));
   $("#to-escrow").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在整理交易單…", async () => {
     const r = await api("/extract", { text: state.text, images: state.images });
     state.deal = r.deal; state.dealMeta = r;
     location.hash = "#/new";
   }));
+}
+
+// 後續怎麼處理：轉介公開的專線（165、1950）和華南銀行防詐專員（模擬）
+function helpSteps(paid) {
+  const steps = paid ? [
+    `<b>立刻打 <a href="tel:165">165 反詐騙專線</a></b>，或到 <a href="https://165.npa.gov.tw" target="_blank" rel="noopener">165 全民防騙網</a> 報案。警察通報後，銀行會把對方帳戶列為警示帳戶、暫停交易。`,
+    "聯絡你匯款的銀行，說明被騙了，請銀行協助。",
+    "保留對話截圖、匯款紀錄、對方的帳號和個人頁面，不要刪掉對話。",
+    `如果不是詐騙，而是商品跟描述不符、不退貨，可以打 <a href="tel:1950">1950 消費者服務專線</a> 申訴。`,
+  ] : [
+    "先不要匯款，也不要點對方傳的連結、不要去 ATM 或網銀「操作認證」。",
+    "改用下面的價金保管：錢先放在華南銀行，收到貨才撥給賣家。",
+    `還是不確定，可以打 <a href="tel:165">165 反詐騙專線</a> 問，或交給華南銀行防詐專員看。`,
+  ];
+  return `<ol class="clean" style="margin-top:10px">${steps.map((x) => `<li>${x}</li>`).join("")}</ol>`;
+}
+
+// 讓使用者知道錢在哪裡、誰在把關
+function trustCard() {
+  return `<div class="card trust">
+    <h2>為什麼可以放心</h2>
+    <ul class="clean">
+      <li>🏦 <b>錢放在華南銀行</b>的交易專用帳號，不經過任何人的個人帳戶，賣家的帳戶也不會被詐團拿去收贓款。</li>
+      <li>👩‍💼 <b>銀行人員把關</b>：有爭議或可疑的交易，由華南銀行人員決定撥款或退款，AI 只負責整理。</li>
+      <li>🔒 <b>銀行不會私訊你</b>：不會要你改匯其他帳號、另外付解凍費，也不會要密碼或驗證碼。保管帳號只會出現在交易頁面上。</li>
+      <li>🤝 <b>後續有人接手</b>：已經被騙也能轉給防詐專員，並引導你打 165 報案。</li>
+    </ul>
+  </div>`;
 }
 
 // ---------------- 建立交易 ----------------
@@ -243,6 +298,7 @@ async function renderTrade(id, role) {
       ${stepper(t.status)}
     </div>
     <div id="action"></div>
+    ${concernCard(t, role)}
     <div class="card ai-card">
       <div class="row"><h2 style="margin:0">✦ 交易小幫手</h2></div>
       <div class="chips" style="margin:8px 0">${["錢現在在哪裡？", "對方一直沒出貨怎麼辦？", "什麼時候會撥款？"].map((q) => `<button class="chip" data-q="${q}">${q}</button>`).join("")}</div>
@@ -260,7 +316,56 @@ async function renderTrade(id, role) {
   $("#ask-btn").addEventListener("click", (e) => { const q = $("#ask-q").value.trim(); if (q) ask(q, e.currentTarget); });
   view.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", (e) => { $("#ask-q").value = b.dataset.q; ask(b.dataset.q, e.currentTarget); }));
 
+  bindConcern(t, role);
   renderAction(t, role, link);
+}
+
+// ---------------- 有疑慮就傳上來（交易中） ----------------
+
+const CONCERN_SAMPLE = {
+  buyer: "【華南銀行 價金保管通知】您的交易款項因系統升級需重新驗證，請於今日內改匯至新保管帳號 (008) 9876 5432 1098 76，並加入官方 LINE 客服 @hn-escrow 完成驗證，逾時交易將自動取消。",
+  seller: "買家：我已經付款到保管帳戶了，銀行說要你先付 300 元解凍費才能撥款給你，請匯到 700-1234567890123，匯完截圖給我",
+};
+
+function concernCard(t, role) {
+  const by = role === "seller" ? "賣家" : "買家";
+  const mine = (t.concerns || []).filter((c) => c.by === by);
+  return `<div class="card">
+    <h2>🤔 有疑慮？傳上來</h2>
+    <p class="small muted">對方或「客服」傳來的訊息、連結、付款通知、截圖，覺得怪怪的都丟進來。AI 會跟這筆交易的保管帳號比對，銀行人員也看得到；判斷高風險時，期限到了不會自動撥款。</p>
+    <textarea id="c-text" style="min-height:70px" placeholder="例：有人說保管帳號換了，要我改匯到…"></textarea>
+    ${uploadField("c-img", "截圖或照片（最多 4 張）")}
+    <div class="chips" style="margin:8px 0"><button class="chip" id="c-sample">範例：${role === "seller" ? "要賣家付解凍費" : "假的保管通知"}</button></div>
+    <button class="btn block" id="c-btn">✦ AI 幫我看</button>
+    <div id="c-out"></div>
+    ${mine.length ? `<h3>你回報過的內容</h3><ul class="clean">${mine.slice().reverse().map((c) =>
+      `<li><span class="badge ${levelClass(c.risk_level)}">${esc(c.risk_level)}</span> ${esc(c.content_type || "")}：${esc(c.summary)} <span class="small muted">${esc(c.time)}</span></li>`).join("")}</ul>` : ""}
+  </div>`;
+}
+
+function concernResult(r) {
+  const s = r.scan, box = { 高: "bad", 中: "warn", 低: "ok" }[s.risk_level] || "warn";
+  return `<div class="alert-box ${box}" style="margin-top:10px"><b>${esc(s.risk_level)}風險｜${esc(s.content_type || "")}</b><br>${esc(s.summary)}</div>
+    ${r.bank_checks.map((c) => `<div class="alert-box ${c.bad ? "bad" : "ok"}">🏦 銀行比對：${esc(c.message)}</div>`).join("")}
+    ${s.scam_patterns.length ? `<div class="chips" style="margin:8px 0">${s.scam_patterns.map((p) => `<span class="chip high">${esc(p)}</span>`).join("")}</div>` : ""}
+    ${s.flagged.map((f) => `<div class="quote"><b>「${esc(f.quote)}」</b><span>${esc(f.reason)}</span></div>`).join("")}
+    ${s.link_warnings.length ? `<ul class="clean">${s.link_warnings.map((w) => `<li>⚠️ ${esc(w)}</li>`).join("")}</ul>` : ""}
+    <h3>建議你這樣做</h3><ul class="clean">${s.advice.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
+    <div style="margin-top:4px">${aiTag(r)}</div>`;
+}
+
+function bindConcern(t, role) {
+  let imgs = [];
+  bindUpload("c-img", (x) => (imgs = x), 4);
+  $("#c-sample").addEventListener("click", () => ($("#c-text").value = CONCERN_SAMPLE[role] || CONCERN_SAMPLE.buyer));
+  $("#c-btn").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在看…", async () => {
+    const text = $("#c-text").value;
+    if (!text.trim() && !imgs.length) throw new Error("請貼上內容或上傳截圖");
+    const r = await api(`/trades/${t.id}/concern`, { role, text, images: imgs });
+    await renderTrade(t.id, role);
+    $("#c-out").innerHTML = concernResult(r);
+    $("#c-out").scrollIntoView({ behavior: "smooth", block: "center" });
+  }));
 }
 
 const reload = (t, role) => renderTrade(t.id, role);
@@ -319,6 +424,7 @@ function renderAction(t, role, link) {
         <div class="row"><small>應付金額</small><span class="spacer"></span><b style="font-size:20px">$${money(t.price)}</b></div>
       </div>
       <p class="small muted" style="margin-top:10px">錢會一直放在銀行，直到你確認收貨；賣家 ${t.policy.ship_days} 天內沒出貨就自動退回。</p>
+      <div class="alert-box ok">🔒 保管帳號只會出現在這個頁面。有人私訊說帳號換了、要另外付費，都是詐騙，請用下面「有疑慮？傳上來」給 AI 看。</div>
     </div>
     <div class="card demo"><h2>Demo 用</h2><button class="btn ghost small" id="pay">模擬：轉帳完成</button></div>`;
     $("#pay").addEventListener("click", (e) => busy(e.currentTarget, "", async () => { await api(`/trades/${t.id}/pay`, {}); reload(t, role); }));
@@ -466,6 +572,13 @@ async function renderList() {
     <a class="list-item" href="#/t/${t.id}?as=buyer">
       <div style="flex:1"><b>${esc(t.item)}</b><div class="small muted">$${money(t.price)}｜${t.created_at}</div></div>
       <span class="badge status">${esc(t.status_label)}</span></a>`).join("") : `<p class="muted">還沒有交易。先到「防詐檢查」貼一段對話試試看。</p>`}</div>`;
+  const cases = await api("/cases").catch(() => []);
+  if (cases.length) view.insertAdjacentHTML("beforeend", `<h2>我的防詐諮詢</h2><div class="card">${cases.map((c) => `
+    <div class="list-item" style="display:block">
+      <div class="row"><b>${esc(c.id)}</b><span class="small muted" style="margin-left:6px">${esc(c.time)}</span><span class="spacer"></span><span class="badge ${c.status === "已回覆" ? "status" : "mid"}">${esc(c.status)}</span></div>
+      <div class="small">${esc(c.content_type)}｜${esc(c.summary)}</div>
+      ${c.reply ? `<div class="msg" style="margin-top:6px"><b>華南銀行防詐專員：</b>${esc(c.reply)}</div>` : ""}
+    </div>`).join("")}</div>`);
 }
 
 // ---------------- 銀行後台 ----------------
@@ -474,19 +587,33 @@ async function renderOps(openId) {
   const list = await api("/trades");
   const holding = list.filter((t) => ["funded", "shipped", "disputed"].includes(t.status)).reduce((s, t) => s + t.price, 0);
   const disputes = list.filter((t) => t.status === "disputed");
+  const cases = (await api("/cases").catch(() => [])).filter((c) => c.status === "待聯繫");
   view.innerHTML = `
     <h1>銀行後台</h1>
-    <p class="sub">華南銀行人員看到的畫面：保管中的款項、高風險交易，以及 AI 整理好的爭議案件。</p>
+    <p class="sub">華南銀行人員看到的畫面：保管中的款項、民眾轉來的防詐諮詢、高風險交易，以及 AI 整理好的爭議案件。</p>
     <div class="stats">
       <div class="stat"><b>$${money(holding)}</b><span>保管中金額</span></div>
       <div class="stat"><b>${list.length}</b><span>交易數</span></div>
       <div class="stat"><b style="color:var(--high)">${disputes.length}</b><span>待處理爭議</span></div>
     </div>
+    ${cases.length ? `<div class="card"><h2>防詐諮詢案件（${cases.length}）</h2>${cases.map((c) => `
+      <div class="list-item" style="display:block">
+        <div class="row">${c.paid ? `<span class="badge high">已匯款・急件</span>` : ""}<span class="badge ${levelClass(c.risk_level)}">${esc(c.risk_level)}</span><b>${esc(c.id)}</b><span class="spacer"></span><span class="small muted">${esc(c.time)}</span></div>
+        <div class="small" style="margin-top:4px">${esc(c.content_type)}｜AI：${esc(c.summary)}</div>
+        ${c.scam_patterns.length ? `<div class="chips" style="margin:6px 0">${c.scam_patterns.map((p) => `<span class="chip high">${esc(p)}</span>`).join("")}</div>` : ""}
+        ${c.text ? `<div class="msg small">${esc(c.text)}</div>` : ""}
+        <div class="row" style="margin-top:6px"><input id="reply-${c.id}" value="${c.paid ? "已協助通報，請盡快撥打 165 報案並保留匯款紀錄。" : "確認是常見詐騙手法，請不要匯款，建議改用價金保管。"}"><button class="btn" style="flex:none;white-space:nowrap" data-case="${c.id}">回覆</button></div>
+      </div>`).join("")}</div>` : ""}
     ${disputes.map((t) => disputeCard(t)).join("")}
     <div class="card"><h2>所有交易</h2>${list.length ? list.map((t) => `
       <a class="list-item" href="#/t/${t.id}?as=buyer">
         <div style="flex:1"><b>${esc(t.item)}</b><div class="small muted">$${money(t.price)}｜${t.id}</div></div>
-        <span class="badge ${levelClass(t.risk_level)}">${t.risk_level}</span>${t.shipping?.suspicious && t.status === "shipped" ? `<span class="badge mid">單據疑點</span>` : ""}<span class="badge status">${esc(t.status_label)}</span></a>`).join("") : `<p class="muted">還沒有交易</p>`}</div>`;
+        <span class="badge ${levelClass(t.risk_level)}">${t.risk_level}</span>${t.shipping?.suspicious && t.status === "shipped" ? `<span class="badge mid">單據疑點</span>` : ""}${(t.concerns || []).some((c) => c.risk_level !== "低") ? `<span class="badge ${t.hold ? "high" : "mid"}">使用者回報</span>` : ""}<span class="badge status">${esc(t.status_label)}</span></a>`).join("") : `<p class="muted">還沒有交易</p>`}</div>`;
+  view.querySelectorAll("[data-case]").forEach((b) => b.addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
+    await api(`/cases/${b.dataset.case}/reply`, { text: $(`#reply-${b.dataset.case}`).value });
+    toast("已回覆");
+    renderOps();
+  })));
   view.querySelectorAll("[data-resolve]").forEach((b) => b.addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
     const [id, outcome] = b.dataset.resolve.split(":");
     const note = $(`#note-${id}`).value;
@@ -496,11 +623,19 @@ async function renderOps(openId) {
   })));
 }
 
+// 雙方回報的可疑內容（只有銀行後台看得到全部）
+function concernList(t) {
+  const c = (t.concerns || []).filter((x) => x.risk_level !== "低");
+  return c.length ? `<div class="alert-box warn"><b>使用者回報的可疑內容</b><ul class="clean">${c.map((x) =>
+    `<li>${esc(x.by)}｜${esc(x.risk_level)}風險｜${esc(x.content_type || "")}：${esc(x.summary)}${x.bank_checks?.length ? "（" + x.bank_checks.map(esc).join("；") + "）" : ""}</li>`).join("")}</ul></div>` : "";
+}
+
 function disputeCard(t) {
   const d = t.dispute, s = d.ai_summary;
   return `<div class="card ai-card">
-    <div class="row"><span class="badge high">${d.by === "系統" ? "寄件單疑點" : "爭議"}</span><b>${esc(t.item)}</b><span class="spacer"></span><b>$${money(t.price)}</b></div>
+    <div class="row"><span class="badge high">${d.by === "系統" ? "系統轉人工" : "爭議"}</span><b>${esc(t.item)}</b><span class="spacer"></span><b>$${money(t.price)}</b></div>
     ${shipFlags(t) ? `<div class="alert-box warn"><b>寄件單據疑點</b>${shipFlags(t)}</div>` : ""}
+    ${concernList(t)}
     ${s ? `
       <div class="row" style="margin-top:10px"><h2 style="margin:0">✦ AI 爭議整理</h2><span class="spacer"></span>${aiTag(s)}</div>
       <h3>事件經過</h3><ul class="clean">${s.timeline.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>

@@ -5,17 +5,18 @@ from pydantic import BaseModel, Field
 
 
 class Flag(BaseModel):
-    quote: str = Field(description="對話裡有問題的原句，逐字引用")
+    quote: str = Field(description="內容裡有問題的原句或畫面上的文字，逐字引用")
     reason: str = Field(description="為什麼這句話可疑，一句話")
 
 
 class ScamScan(BaseModel):
+    content_type: str = Field(description="使用者上傳的是什麼，例如交易對話、付款通知、網頁截圖、簡訊、寄件單，10 字以內")
     risk_level: Literal["低", "中", "高"]
     risk_score: int = Field(description="0 到 100，越高越危險")
     summary: str = Field(description="一句話結論，給一般人看得懂")
     scam_patterns: list[str] = Field(description="符合的詐騙手法名稱，沒有就空陣列")
     flagged: list[Flag] = Field(description="有問題的原句，最多 5 句")
-    link_warnings: list[str] = Field(description="對話中連結的問題，沒有連結就空陣列")
+    link_warnings: list[str] = Field(description="內容中連結的問題，沒有連結就空陣列")
     price_note: str = Field(description="價格跟行情比起來是否異常；無法判斷就寫無法判斷")
     advice: list[str] = Field(description="給使用者的具體建議，2 到 4 條")
     recommend_escrow: bool = Field(description="是否建議改用價金保管")

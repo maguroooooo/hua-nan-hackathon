@@ -85,7 +85,9 @@ BASE_SYSTEM = """你是「價金轉繼站」的 AI，協助台灣的二手私下
 3. 索取網銀密碼、OTP 驗證碼、信用卡卡號或背面三碼。
 4. 面交或交易時出示假的轉帳成功截圖。
 5. 要求改到其他通訊軟體私聊、帳號很新、沒有交易評價。
-6. 收款人姓名和對話中的賣家對不上，或要求匯到「朋友」「公司」帳戶。"""
+6. 收款人姓名和對話中的賣家對不上，或要求匯到「朋友」「公司」帳戶。
+7. 冒充銀行或價金保管服務的通知：說保管帳號換了、要重新驗證、要另外付「解凍費」「保證金」「手續費」才能撥款，或要加 LINE 客服。
+   本服務的保管帳號只顯示在交易頁面上，一筆交易只有一個；銀行不會私訊要求改匯其他帳號或另外付錢。"""
 
 
 def _image_blocks(images: list[str]) -> list[dict]:
@@ -143,15 +145,16 @@ def _run(name: str, schema, system: str, content: list[dict], fallback, effort: 
 def scan_chat(text: str, images: list[str], context: str, account_alert: bool = False) -> tuple[dict, dict]:
     system = BASE_SYSTEM + """
 
-你的任務：判斷這段二手交易對話對「使用者」有多危險。
-- 逐字引用有問題的句子，說明原因。
+你的任務：判斷使用者上傳的內容對「使用者」有多危險。
+- 上傳的不一定是交易對話：也可能是付款頁面、匯款或撥款通知、簡訊、網頁或連結、寄件單、對方的個人檔案。先判斷是什麼，再判斷風險。
+- 逐字引用有問題的句子或畫面上的文字，說明原因。
 - 檢查每個連結：網域是否像官方、是否為縮網址或奇怪的網域。
 - 依品項估計二手行情，說明價格是否明顯偏低（只能大概估，要說是估計）。
 - 只要對方要求先匯款到個人帳戶、或出現上面任何一種手法，就建議改用價金保管。
-- 對話看起來正常時，風險給「低」，不要為了保險一律說高風險。"""
+- 內容看起來正常時，風險給「低」，不要為了保險一律說高風險。"""
     content: list[dict] = _image_blocks(images)
-    content.append({"type": "text", "text": f"{context}\n\n<對話內容>\n{text or '（使用者只提供截圖）'}\n</對話內容>"})
-    return _run("scan_chat", ScamScan, system, content, lambda: mockai.scan_chat(text, account_alert), effort="medium")
+    content.append({"type": "text", "text": f"{context}\n\n<使用者上傳的內容>\n{text or '（使用者只提供截圖）'}\n</使用者上傳的內容>"})
+    return _run("scan_chat", ScamScan, system, content, lambda: mockai.scan_chat(text, account_alert, bool(images)), effort="medium")
 
 
 # ---------- 2. 從對話抽出交易單 ----------
@@ -246,6 +249,7 @@ def summarize_dispute(trade: dict) -> tuple[dict, dict]:
         f"收貨 AI 比對：{trade.get('received_check') or '無'}\n"
         f"爭議原因（由{d.get('by', '買家')}提出）：{d.get('reason', '')}\n"
         f"買家說法：{d.get('buyer_text') or '無'}\n"
+        f"雙方回報的可疑內容（AI 已檢查）：{trade.get('concerns') or '無'}\n"
         f"賣家說法：{d.get('seller_text') or '賣家尚未回應'}\n"
         f"交易紀錄：\n{events}"
     )

@@ -86,6 +86,21 @@ class AskIn(BaseModel):
     question: str
 
 
+class ConcernIn(BaseModel):
+    role: str = "buyer"
+    text: str = ""
+    images: list[str] = []
+
+
+class CaseIn(BaseModel):
+    paid: bool = False
+    risk_level: str = ""
+    content_type: str = ""
+    summary: str = ""
+    scam_patterns: list[str] = []
+    text: str = ""
+
+
 class RoleIn(BaseModel):
     role: str = "buyer"
 
@@ -236,6 +251,66 @@ def simulate_deadline(tid: str):
     if t["status"] == "disputed":  # 寄件單有疑點，轉人工：請 AI 先整理給銀行人員
         return _summarize(tid)
     return t
+
+
+@app.post("/api/trades/{tid}/concern")
+def concern(tid: str, body: ConcernIn):
+    """交易進行中，任何一方覺得怪怪的訊息、連結、截圖都可以傳上來。"""
+    t = _trade(tid)
+    if not body.text.strip() and not body.images:
+        raise HTTPException(400, "請貼上內容或上傳截圖")
+    who = "賣家" if body.role == "seller" else "買家"
+    context = (
+        f"使用者是這筆價金保管交易的{who}，覺得收到的東西怪怪的，傳上來請你檢查。\n"
+        f"交易資料：{t['item']}，{t['price']} 元，目前狀態「{t['status_label']}」。\n"
+        f"這筆交易唯一的保管帳號是 {t['virtual_account']}（華南銀行）。任何要求匯到其他帳號、另外付費、"
+        f"或在交易頁面以外確認收貨、撥款的訊息都可疑。"
+    )
+    # 銀行端比對（不是 AI）：內容裡的帳號是不是這筆交易的保管帳號、在不在警示名單上
+    bank_checks, fake_escrow, alert = [], False, False
+    for acct in store.accounts_in(body.text):
+        if store.is_escrow_account(t, acct):
+            bank_checks.append({"bad": False, "message": f"{acct} 是這筆交易的保管帳號"})
+            continue
+        chk = store.check_account(acct)
+        alert = alert or bool(chk.get("alert"))
+        fake_escrow = True
+        bank_checks.append({"bad": True, "message": f"{acct} 不是這筆交易的保管帳號" +
+                            ("，而且在警示帳戶名單上" if chk.get("alert") else "") + "，請不要匯款"})
+    if bank_checks:
+        context += "\n銀行比對：" + "；".join(c["message"] for c in bank_checks)
+    result, meta = ai.scan_chat(body.text, body.images, context, alert)
+    if fake_escrow:
+        result["risk_level"] = "高"
+        result["risk_score"] = max(result["risk_score"], 90)
+        if "要求匯到非保管帳號" not in result["scam_patterns"]:
+            result["scam_patterns"].insert(0, "要求匯到非保管帳號")
+    record = {"risk_level": result["risk_level"], "summary": result["summary"], "content_type": result["content_type"],
+              "scam_patterns": result["scam_patterns"], "bank_checks": [c["message"] for c in bank_checks],
+              "text": body.text[:300], "images": len(body.images), "ai_used": meta["ai_used"]}
+    trade = _flow(tid, lambda x: store.add_concern(x, body.role, record))
+    return {"scan": result, "bank_checks": bank_checks, "trade": trade, **meta}
+
+
+@app.post("/api/cases")
+def create_case(body: CaseIn):
+    """把 AI 檢查結果交給華南銀行防詐專員（模擬）。不收電話、身分證等個資，專員在 App 內回覆。"""
+    rec = body.model_dump()
+    rec["text"] = rec["text"][:300]
+    return store.add_case(rec)
+
+
+@app.get("/api/cases")
+def list_cases():
+    return store.all_cases()
+
+
+@app.post("/api/cases/{cid}/reply")
+def reply_case(cid: str, body: TextIn):
+    try:
+        return store.reply_case(cid, body.text)
+    except store.FlowError as e:
+        raise HTTPException(404, str(e)) from e
 
 
 @app.post("/api/trades/{tid}/ask")

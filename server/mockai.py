@@ -24,9 +24,10 @@ RULES = [
     (r"加.{0,3}(LINE|line|賴)|line\s*id", "要求改到其他軟體私聊", 10),
     (r"ATM|網銀|網路銀行|操作|解除", "引導操作 ATM 或網銀", 30),
     (r"驗證碼|OTP|密碼|卡號|背面", "索取密碼或驗證碼", 40),
-    (r"先匯|匯款|轉帳|匯到|轉到", "要求先匯款", 30),
+    (r"先匯|匯款|轉帳|匯到|轉到|匯至|改匯", "要求先匯款", 30),
+    (r"保證金|解凍|手續費|驗證金|保管費|重新驗證", "要求另外付費或重新驗證", 35),
     (r"朋友的?帳戶|公司帳戶|別人的?帳戶|帳戶.{0,4}(凍結|被鎖)", "收款人不是賣家本人", 20),
-    (r"快|急|今天|馬上|很多人在問|先搶先贏|最後一個", "催促成交", 10),
+    (r"快|急|今天|今日|馬上|逾時|很多人在問|先搶先贏|最後一個", "催促成交", 10),
     (r"不面交|不能面交|沒空面交|只能寄", "拒絕面交", 10),
     (r"截圖|轉帳成功|已轉", "以截圖證明已付款", 5),
 ]
@@ -39,7 +40,7 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"[\n。！？!?]", text) if s.strip()]
 
 
-def scan_chat(text: str, account_alert: bool = False) -> ScamScan:
+def scan_chat(text: str, account_alert: bool = False, has_images: bool = False) -> ScamScan:
     score = 60 if account_alert else 0
     patterns: list[str] = []
     flagged: list[Flag] = []
@@ -61,8 +62,8 @@ def scan_chat(text: str, account_alert: bool = False) -> ScamScan:
     score = min(score, 98)
     level = "高" if score >= 60 else "中" if score >= 25 else "低"
     summary = {
-        "高": "這段對話符合多種常見詐騙手法，請不要匯款或點連結。",
-        "中": "對話中有幾個需要注意的地方，建議改用有保障的付款方式。",
+        "高": "這段內容符合多種常見詐騙手法，請不要匯款或點連結。",
+        "中": "內容中有幾個需要注意的地方，建議改用有保障的付款方式。",
         "低": "沒有看到明顯的詐騙手法，仍建議用價金保管付款。",
     }[level]
     advice = ["不要點對方傳來的連結，也不要提供任何驗證碼或密碼。"] if links else []
@@ -72,7 +73,9 @@ def scan_chat(text: str, account_alert: bool = False) -> ScamScan:
     ]
     if level != "低":
         advice.append("有疑慮可以撥打 165 反詐騙專線查詢。")
+    kind = "含連結的訊息" if links else "文字內容" if text.strip() else "截圖" if has_images else "文字內容"
     return ScamScan(
+        content_type=kind,
         risk_level=level,
         risk_score=score if score else 8,
         summary=summary,
