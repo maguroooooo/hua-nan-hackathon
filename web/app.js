@@ -62,7 +62,6 @@ function readImages(files, max = 3) {
 
 const thumbs = (imgs) => imgs.length ? `<div class="thumbs">${imgs.map((s) => `<img src="${s}" alt="">`).join("")}</div>` : "";
 
-
 // 圖片上傳：可以一次選多張、分次加選、刪掉其中一張，也可以拖曳到 .drop 區塊
 function bindUpload(id, onChange, max = 3, initial = []) {
   const input = $("#" + id);
@@ -107,87 +106,76 @@ function dropField(id, title, hint, multiple = true) {
 
 // ---------------- 首頁：防詐檢查 ----------------
 
-// ---------------- 收款帳戶：用華南銀行登入（模擬）帶入常用帳號 ----------------
-// 只存在這台瀏覽器（localStorage），帳號都是編的示範資料
+// ---------------- 收款帳戶：像網銀轉帳一樣，從自己的帳戶下拉選 ----------------
+// 示範：假設使用者已在華南銀行 App 裡，先帶入幾個示範帳戶；新增的帳號只存在這台瀏覽器
 
-const HN_KEY = "hn-demo-login";
+const HN_KEY = "hn-demo-accounts";
 const HN_SEED = [
-  { label: "華南銀行 活期儲蓄", account: "008-1180-2233-4455", default: true },
-  { label: "華南銀行 薪轉戶", account: "008-1180-6677-8899", default: false },
+  { label: "活期儲蓄存款", account: "008-1180-2233-4455", default: true },
+  { label: "數位存款", account: "008-1180-6677-8899", default: false },
 ];
 
 function hnLoad() {
-  try { return JSON.parse(localStorage.getItem(HN_KEY)) || { loggedIn: false, accounts: [] }; } catch { return { loggedIn: false, accounts: [] }; }
+  try {
+    const saved = JSON.parse(localStorage.getItem(HN_KEY));
+    if (saved?.accounts?.length) return { loggedIn: true, accounts: saved.accounts };
+  } catch { /* 存不了就用示範帳戶 */ }
+  return { loggedIn: true, accounts: HN_SEED.map((x) => ({ ...x })) };
 }
 function hnSave(h) {
-  try { localStorage.setItem(HN_KEY, JSON.stringify(h)); } catch { /* 無痕模式存不了也沒關係 */ }
+  try { localStorage.setItem(HN_KEY, JSON.stringify({ accounts: h.accounts })); } catch { /* 無痕模式存不了也沒關係 */ }
 }
 state.hn = hnLoad();
-let hnHook = null;  // 登入狀態改變時，目前頁面要更新的地方
+let hnHook = null;
 
 function payoutField(id) {
   const h = state.hn;
-  if (!h.loggedIn) {
-    return `<div id="${id}-wrap">
-      <label for="${id}">你的收款帳戶（銀行代號-帳號）</label>
-      <input id="${id}" inputmode="numeric" placeholder="例：008-123456789012">
-      <button type="button" class="btn soft small" style="margin-top:8px" data-hn-login>🏦 用華南銀行帳號登入，帶入常用帳號</button>
-    </div>`;
-  }
+  const def = Math.max(0, h.accounts.findIndex((a) => a.default));
   return `<div id="${id}-wrap">
-    <div class="row" style="margin-top:12px"><span class="field-title" style="margin:0">收款帳戶</span><span class="spacer"></span>
-      <span class="small muted">已用華南銀行登入（模擬）｜<button type="button" class="linklike" data-hn-logout>登出</button></span></div>
-    <div class="acct-list">
-      ${h.accounts.map((a, i) => `<label class="acct-opt"><input type="radio" name="${id}" value="${i}" ${a.default ? "checked" : ""}>
-        <span><b>${esc(a.label)}</b>${a.default ? ` <span class="badge status">預設</span>` : ""}<br><span class="small muted">${esc(a.account)}</span></span></label>`).join("")}
-      <label class="acct-opt"><input type="radio" name="${id}" value="new" ${h.accounts.length ? "" : "checked"}><span><b>＋ 新增常用帳號</b></span></label>
+    <label for="${id}">收款帳戶</label>
+    <div class="select-wrap">
+      <select id="${id}">
+        ${h.accounts.map((a, i) => `<option value="${i}" ${i === def ? "selected" : ""}>${esc(a.label)}　${esc(a.account)}${a.default ? "（預設）" : ""}</option>`).join("")}
+        <option value="new">＋ 使用其他帳戶…</option>
+      </select>
     </div>
-    <div id="${id}-new" class="acct-new" ${h.accounts.length ? "hidden" : ""}>
-      <label for="${id}-label">帳戶名稱</label><input id="${id}-label" placeholder="例：郵局帳戶">
-      <label for="${id}-acct">銀行代號-帳號</label><input id="${id}-acct" inputmode="numeric" placeholder="例：700-0001112223334">
-      <label class="check"><input type="checkbox" id="${id}-keep" checked> 存成常用帳號</label>
+    <div id="${id}-new" class="acct-new" hidden>
+      <div class="row">
+        <div style="flex:0 0 110px"><label for="${id}-bank">銀行代碼</label><input id="${id}-bank" inputmode="numeric" placeholder="例：700"></div>
+        <div style="flex:1"><label for="${id}-acct">帳號</label><input id="${id}-acct" inputmode="numeric" placeholder="例：0001112223334"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="${id}-keep" checked> 存成常用帳戶</label>
       <label class="check"><input type="checkbox" id="${id}-def"> 設為預設</label>
     </div>
+    <p class="small muted" style="margin-top:6px">示範：已在華南銀行 App 登入，帳戶是編的。</p>
   </div>`;
 }
 
 function bindPayout(id) {
-  const wrap = $(`#${id}-wrap`);
-  if (!wrap) return;
-  const redraw = () => { wrap.outerHTML = payoutField(id); bindPayout(id); };
-  wrap.querySelector("[data-hn-login]")?.addEventListener("click", () => {
-    const h = state.hn;
-    h.loggedIn = true;
-    if (!h.accounts.length) h.accounts = HN_SEED.map((a) => ({ ...a }));
-    hnSave(h); redraw(); toast("已用華南銀行帳號登入（模擬）"); hnHook?.();
-  });
-  wrap.querySelector("[data-hn-logout]")?.addEventListener("click", () => { state.hn.loggedIn = false; hnSave(state.hn); redraw(); hnHook?.(); });
-  wrap.querySelectorAll(`input[name="${id}"]`).forEach((r) => r.addEventListener("change", () => {
-    $(`#${id}-new`).hidden = r.value !== "new" || !r.checked;
-  }));
+  const sel = $(`#${id}`);
+  if (!sel) return;
+  sel.addEventListener("change", () => ($(`#${id}-new`).hidden = sel.value !== "new"));
 }
 
-// 高風險交易要身分驗證：用華南銀行登入就算完成
+// 高風險交易要身分驗證：在華南銀行 App 裡已登入，就算完成
 function idvField(need, id) {
   if (!need) return "";
-  return state.hn.loggedIn ? `<p class="small" style="color:var(--low);margin-top:8px">✓ 已用華南銀行帳號登入，視為完成身分驗證</p>`
-    : `<label class="check"><input type="checkbox" id="${id}"> 我已完成身分驗證（Demo 模擬）</label>
-       <p class="small" style="color:var(--high)">這筆交易 AI 判斷風險較高，需要先完成身分驗證；用華南銀行帳號登入就算完成。</p>`;
+  return `<p class="small" style="color:var(--low);margin-top:8px">✓ 已用華南銀行帳號登入，視為完成身分驗證</p>`;
 }
 
-// 讀出選到的收款帳戶；新增的帳號照勾選存成常用帳號
+// 讀出選到的收款帳戶；「使用其他帳戶」照勾選存成常用帳戶
 function readPayout(id) {
   const h = state.hn;
-  if (!h.loggedIn) return ($(`#${id}`)?.value || "").trim();
-  const pick = document.querySelector(`input[name="${id}"]:checked`)?.value;
+  const pick = $(`#${id}`)?.value;
   if (pick === undefined) return "";
   if (pick !== "new") return h.accounts[Number(pick)]?.account || "";
-  const account = $(`#${id}-acct`).value.trim();
-  if (!account) return "";
+  const bank = $(`#${id}-bank`).value.trim(), no = $(`#${id}-acct`).value.trim();
+  if (!bank || !no) return "";
+  const account = `${bank}-${no}`;
   if ($(`#${id}-keep`).checked) {
-    const def = $(`#${id}-def`).checked || !h.accounts.length;
+    const def = $(`#${id}-def`).checked;
     if (def) h.accounts.forEach((a) => (a.default = false));
-    h.accounts.push({ label: $(`#${id}-label`).value.trim() || "常用帳號", account, default: def });
+    h.accounts.push({ label: `常用帳戶（${bank}）`, account, default: def });
     hnSave(h);
   }
   return account;
@@ -530,7 +518,7 @@ function renderNew() {
       ${state.role === "seller" ? `
         ${payoutField("f-payout")}
         <div id="f-idv-wrap">${idvField(idv, "f-idv")}</div>
-        <p class="small muted" style="margin-top:6px">收款帳戶會先比對銀行警示帳戶名單。建立後就會產生付款連結，傳給買家就能付款。</p>` : ""}
+        <p class="small muted" style="margin-top:6px">建立後就會產生付款連結，傳給買家就能付款。</p>` : ""}
       <button class="btn primary block" id="create">${state.role === "seller" ? "建立交易，產生付款連結" : "建立保管交易"}</button>
     </div>`;
   bindUpload("listing", (imgs) => (state.listingImages = imgs), 2, state.listingImages);
