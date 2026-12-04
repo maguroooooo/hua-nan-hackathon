@@ -565,12 +565,12 @@ const STEPS = [
   ["shipped", "確認收貨"], ["released", "撥款"],
 ];
 
-// 五個步驟：AI 安檢 → 安心付款（付款連結，錢進華南保管）→ 寄件 → 收貨驗收 → 完成／爭議
-const FLOW = ["AI 安檢", "安心付款", "寄件", "收貨驗收", "完成／爭議"];
+// 五個步驟：AI 安檢 → 安心付款（付款連結，錢進華南保管）→ 寄件 → 收貨驗收 → 完成／爭議處理
+const FLOW = ["AI 安檢", "安心付款", "寄件", "收貨驗收", "完成／爭議處理"];
 const FLOW_AT = {
-  pending_seller: [1, "等對方確認交易單"], awaiting_payment: [1, "等買家用付款連結付款，錢會進華南銀行保管"],
-  funded: [2, "錢已在銀行保管，等賣家寄件"], shipped: [3, "已寄出，等買家收貨驗收"],
-  disputed: [4, "爭議處理中，錢繼續由銀行保管"], released: [5, "交易完成，已撥款給賣家"], refunded: [5, "已退款給買家"],
+  pending_seller: [1, "等對方確認交易單"], awaiting_payment: [1, "等買家付款"],
+  funded: [2, "等賣家寄件"], shipped: [3, "等買家收貨驗收"],
+  disputed: [4, "爭議處理中"], released: [5, "交易完成"], refunded: [5, "已退款給買家"],
 };
 
 function flowSteps(stage, note = "") {
@@ -607,7 +607,7 @@ async function renderTrade(id, role) {
       </div>
     </div>
     <div class="card">
-      <div class="row"><span class="badge status">${esc(t.status_label)}</span><span class="spacer"></span><span class="small muted">交易編號 ${t.id}</span></div>
+      <div class="row"><span class="small muted">交易編號 ${t.id}</span></div>
       <h1 style="margin-top:10px">${esc(t.item)}</h1>
       <div class="row"><span class="price">$${money(t.price)}</span><span class="spacer"></span><span class="badge ${levelClass(t.risk_level)}">${t.risk_level}風險</span></div>
       <p class="small muted">${esc(t.delivery)}${t.condition ? "｜" + esc(t.condition) : ""}</p>
@@ -639,6 +639,12 @@ async function renderTrade(id, role) {
 
   bindConcern(t, role);
   renderAction(t, role, link);
+  // 等對方動作時的「更新狀態」
+  $("#action [data-refresh]")?.addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
+    const now = await api(`/trades/${t.id}`);
+    if (now.status === t.status) toast(`還沒有變化：${now.status_label}`);
+    else { toast(`狀態更新：${now.status_label}`); renderTrade(t.id, role); }
+  }));
 }
 
 // 建立交易時存下的原始對話：當證據，不是交易依據（依據是雙方同意的交易單）
@@ -714,10 +720,13 @@ function renderAction(t, role, link) {
   const bindDemo = () => $("#deadline")?.addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
     await api(`/trades/${t.id}/simulate-deadline`, {}); reload(t, role);
   }));
+  // 等對方動作時，標題右邊的「更新狀態」
+  const waitHead = (title) => `<div class="row"><h2 style="margin:0">${title}</h2><span class="spacer"></span>
+    <button type="button" class="btn soft small" data-refresh>↻ 更新狀態</button></div>`;
 
   if (S === "pending_seller" && isBuyer) {
     box.innerHTML = `<div class="card">
-      <h2>等賣家同意用保管交易</h2>
+      ${waitHead("等賣家同意用保管交易")}
       <p class="small">把交易連結傳給賣家。AI 可以幫你寫一段不會讓對方覺得被懷疑的邀請訊息。</p>
       <button class="btn block" id="invite">✦ AI 幫我寫邀請訊息</button>
       <div id="invite-out"></div></div>`;
@@ -760,16 +769,17 @@ function renderAction(t, role, link) {
   if (S === "awaiting_payment" && isBuyer) {
     box.innerHTML = `<div class="card">
       <h2>付款</h2>
-      <p class="small">雙方都同意了交易單，銀行已經開好這筆交易專用的付款頁。轉帳、掃碼、超商都可以付，錢都會進到華南銀行保管，不會直接給賣家。</p>
-      <a class="btn primary block" href="#/pay/${t.id}">前往付款頁 →</a>
-      <div class="alert-box ok">🔒 付款頁只會從這裡打開。有人私訊說帳號換了、要另外付費，都是詐騙，請用下面「有疑慮？傳上來」給 AI 看。</div>
+      <div class="alert-box ok" style="margin-top:0">✓ 賣家已同意交易單</div>
+      <p class="small" style="margin-top:10px">轉帳、掃碼、超商都可以付。錢會先放在華南銀行，<b>你付款後賣家才會寄件</b>，收到貨確認沒問題才撥給賣家。</p>
+      <a class="btn primary block" href="#/pay/${t.id}">產生付款連結 →</a>
+      <div class="alert-box ok">🔒 付款連結只會從這裡產生。有人私訊說帳號換了、要另外付費，都是詐騙，請用下面「有疑慮？傳上來」給 AI 看。</div>
     </div>`;
     return;
   }
   if (S === "awaiting_payment") {
     const payLink = `${location.origin}/#/pay/${t.id}`;
     box.innerHTML = `<div class="card">
-      <h2>付款連結已產生，傳給買家</h2>
+      ${waitHead("付款連結已產生，傳給買家")}
       <p class="small">交易單已確認，銀行已經開好這筆交易的付款頁。把連結傳給買家，買家可以用轉帳、掃碼或超商付款，錢會先進到華南銀行保管。</p>
       <div class="msg" style="margin-top:8px;word-break:break-all">${esc(payLink)}</div>
       <div class="row" style="margin-top:8px">
@@ -869,7 +879,7 @@ function renderAction(t, role, link) {
     return;
   }
   if (S === "shipped") {
-    box.innerHTML = `<div class="card"><h2>已出貨，等買家確認</h2>
+    box.innerHTML = `<div class="card">${waitHead("已出貨，等買家確認")}
       ${!t.confirm_deadline
         ? `<p class="small">物流顯示買家取貨後，買家有 ${t.policy.confirm_days} 天可以確認收貨；期限內沒提出問題，錢會自動撥到你的帳戶。</p>`
         : t.shipping?.suspicious
