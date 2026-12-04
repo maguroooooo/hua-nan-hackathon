@@ -28,8 +28,18 @@ log = logging.getLogger("ai")
 REGION = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "us-east-1"
 MODEL = os.getenv("BEDROCK_MODEL", "anthropic.claude-opus-5-5")
 MODE = os.getenv("AI_MODE", "auto")  # auto | bedrock | mock
+# invoke：Bedrock 的 InvokeModel（比賽的 AWS 帳號只開這個）；mantle：新的 bedrock-mantle 端點
+API = os.getenv("BEDROCK_API", "invoke")
 
-_client: anthropic.AnthropicBedrockMantle | None = None
+
+def _model_id() -> str:
+    """InvokeModel 要用跨區推論設定檔，模型代號前面加 us.（例：us.anthropic.claude-opus-5-5）。"""
+    if API == "invoke" and MODEL.startswith("anthropic.") and REGION.split("-")[0] in ("us", "eu", "apac"):
+        return f"{REGION.split('-')[0]}.{MODEL}"
+    return MODEL
+
+
+_client = None
 
 # 主辦單位規定 Bedrock 每秒最多 1 個請求。所有呼叫排隊，兩次呼叫的開始時間至少相隔這麼多秒。
 MIN_INTERVAL = float(os.getenv("BEDROCK_MIN_INTERVAL", "1.2"))
@@ -55,13 +65,14 @@ def ai_enabled() -> bool:
 
 
 def status() -> dict[str, Any]:
-    return {"ai": ai_enabled(), "model": MODEL if ai_enabled() else None, "region": REGION}
+    return {"ai": ai_enabled(), "model": _model_id() if ai_enabled() else None, "region": REGION, "api": API}
 
 
-def _get_client() -> anthropic.AnthropicBedrockMantle:
+def _get_client():
     global _client
     if _client is None:
-        _client = anthropic.AnthropicBedrockMantle(
+        cls = anthropic.AnthropicBedrockMantle if API == "mantle" else anthropic.AnthropicBedrock
+        _client = cls(
             aws_region=REGION,
             aws_access_key=os.getenv("AWS_ACCESS_KEY_ID"),
             aws_secret_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
@@ -107,7 +118,7 @@ def _image_blocks(images: list[str]) -> list[dict]:
 def _call(schema, system: str, content: list[dict], effort: str = "low"):
     _wait_turn()
     resp = _get_client().messages.parse(
-        model=MODEL,
+        model=_model_id(),
         max_tokens=16000,
         system=system,
         messages=[{"role": "user", "content": content}],
@@ -207,7 +218,8 @@ def read_receipt(image: str, trade: dict) -> tuple[dict, dict]:
 - 收件人姓名明顯不是買家、寄件內容寫的品項跟交易不符
 - 物流方式跟交易約定的寄送方式不符
 只有找得到具體跡象才判定 suspicious = true，每個跡象寫進 red_flags，要說清楚看到什麼。
-照片模糊看不清楚不算可疑，在 note 裡請賣家重拍即可。"""
+照片模糊看不清楚不算可疑，在 note 裡請賣家重拍即可。
+比賽 Demo 說明：圖片右下角的「示範用｜內容皆為虛構」浮水印是展示用的標記，不算可疑；單據沒寫是哪一家超商也不算可疑。其他地方照常嚴格檢查。"""
     content = _image_blocks([image])
     content.append({"type": "text", "text": (
         f"交易資料：品項 {trade['item']}，金額 {trade['price']} 元，"

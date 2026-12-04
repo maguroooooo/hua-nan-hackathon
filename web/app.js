@@ -864,8 +864,11 @@ function renderAction(t, role, link) {
       <button class="btn primary block" id="ship">${meetup ? "已面交" : "送出出貨資料"}</button>
     </div>
     ${meetup ? "" : `<div class="card demo"><h2>Demo 用</h2>
-      <button class="btn ghost small" id="demo-slip">模擬：上傳示範寄件單</button>
-      <p class="small muted" style="margin-top:6px">帶入 docs/demo-images/05_寄件單.png，讓 AI 讀出寄件編號。</p></div>`}`;
+      <div class="row wrap">
+        <button class="btn ghost small" data-demo-slip="05_寄件單.png">模擬：上傳正常的寄件單</button>
+        <button class="btn ghost small" data-demo-slip="08_有問題的寄件單.png">模擬：上傳有問題的寄件單</button>
+      </div>
+      <p class="small muted" style="margin-top:6px">帶入 docs/demo-images 的 05（正常）或 08（日期早於付款、收件人和品名對不上），讓 AI 讀取並檢查。</p></div>`}`;
     const readSlip = async (imgs) => {
       if (!imgs.length) return;
       $("#receipt-out").innerHTML = `<p class="small"><span class="loading"></span> AI 正在讀寄件單…</p>`;
@@ -879,12 +882,13 @@ function renderAction(t, role, link) {
       } catch (err) { $("#receipt-out").innerHTML = `<p class="small" style="color:var(--high)">${esc(err.message)}</p>`; }
     };
     const slipUp = bindUpload("receipt", readSlip, 1);
-    $("#demo-slip")?.addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
-      const blob = await fetch(`/demo-images/${encodeURIComponent("05_寄件單.png")}`).then((r) => { if (!r.ok) throw new Error("找不到示範寄件單"); return r.blob(); });
-      const imgs = await readImages([new File([blob], "05_寄件單.png", { type: blob.type || "image/png" })], 1);
+    box.querySelectorAll("[data-demo-slip]").forEach((b) => b.addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
+      const name = b.dataset.demoSlip;
+      const blob = await fetch(`/demo-images/${encodeURIComponent(name)}`).then((r) => { if (!r.ok) throw new Error("找不到示範寄件單"); return r.blob(); });
+      const imgs = await readImages([new File([blob], name, { type: blob.type || "image/png" })], 1);
       slipUp?.set(imgs);
       $("#receipt-out").scrollIntoView({ behavior: "smooth", block: "center" });
-    }));
+    })));
     $("#ship").addEventListener("click", (e) => busy(e.currentTarget, "送出中…", async () => {
       await api(`/trades/${t.id}/ship`, { tracking_no: $("#tracking")?.value || "", carrier: $("#carrier")?.value || "" });
       reload(t, role);
