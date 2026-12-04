@@ -1076,20 +1076,19 @@ async function renderPay(id, method = "transfer") {
   }
   const body = {
     transfer: `
-      <h3 style="margin-top:4px">用華南銀行帳戶直接付款</h3>
-      <label for="pay-from">轉出帳戶</label>
-      <div class="select-wrap"><select id="pay-from">${state.hn.accounts.map((a, i) =>
-        `<option value="${i}" ${a.default ? "selected" : ""}>${esc(a.label)}　${esc(a.account)}</option>`).join("")}</select></div>
-      <button class="btn primary block" id="hn-pay">付款 $${money(t.price)}</button>
-      <p class="small muted" style="margin-top:6px">示範：已在華南銀行 App 登入。實際付款時會走 App 的安全驗證（例如臉部辨識）。</p>
-      <div class="or"><span>或用其他銀行轉帳</span></div>
-      <p class="small">用任何銀行的 ATM、網銀或 App 轉帳到下面的帳號。這個帳號只用在這筆交易，金額要剛好 $${money(t.price)}。</p>
-      <div class="vacct" style="margin-top:10px">
-        <small>華南銀行 價金保管帳戶（模擬）</small>
+      <div class="vacct">
+        <div class="row"><small>華南銀行 價金保管帳戶（模擬）</small><span class="spacer"></span>
+          <button type="button" class="copy-btn" id="copy-acct">複製帳號</button></div>
         <div class="num">${esc(t.virtual_account)}</div>
         <div class="row"><small>應付金額</small><span class="spacer"></span><b style="font-size:20px">$${money(t.price)}</b></div>
       </div>
-      <button class="btn block" id="copy-acct">複製帳號</button>`,
+      ${inHnApp() ? `
+        <label for="pay-from">從你的華南銀行帳戶付款</label>
+        <div class="select-wrap"><select id="pay-from">${state.hn.accounts.map((a, i) =>
+          `<option value="${i}" ${a.default ? "selected" : ""}>${esc(a.label)}　${esc(a.account)}</option>`).join("")}</select></div>
+        <button class="btn primary block" id="hn-pay">確認付款 $${money(t.price)}</button>
+        <p class="small muted" style="margin-top:6px">在華南銀行 App 裡打開付款連結，就能直接選帳戶付款；實際付款會走 App 的安全驗證（例如臉部辨識）。用其他銀行的話，複製上面的帳號轉帳就好。</p>`
+      : `<p class="small" style="margin-top:10px">複製上面的帳號，用任何銀行的 App、網銀或 ATM 轉帳都可以。這個帳號只用在這筆交易，金額要剛好 $${money(t.price)}。</p>`}`,
     qr: `
       <p class="small">用手機上支援 TWQR 的銀行 App 掃描，金額已經帶好。</p>
       <div class="qr" role="img" aria-label="付款 QR Code 示意">${qrSvg(t.id)}</div>
@@ -1124,6 +1123,11 @@ async function renderPay(id, method = "transfer") {
     toast("付款完成，錢已在華南銀行保管");
     renderPay(id);
   }));
+}
+
+// 是不是在華南銀行 App 裡打開（示範：網址加 ?app=0 可以看「不是在華南 App 裡」的樣子）
+function inHnApp() {
+  return !/[?&]app=0\b/.test(location.search + location.hash);
 }
 
 // 付款 QR 的示意圖（不是真的 QR Code）
