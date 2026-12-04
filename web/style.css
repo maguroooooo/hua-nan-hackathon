@@ -93,6 +93,9 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--brand); bor
 .acct-opt:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
 .acct-new { margin-top: 4px; padding: 4px 2px; }
 .escrow-high { border: 2px solid var(--high); }
+.sep { height: 1px; background: var(--line); margin: 18px 0 14px; }
+summary:focus { outline: none; }
+summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 8px; }
 .btn.soft { background: var(--brand-soft); border-color: var(--brand-soft); color: var(--brand); }
 .btn.go { background: var(--low); border-color: var(--low); color: #fff; box-shadow: 0 4px 12px rgba(31, 122, 77, .22); }
 .linklike { border: 0; background: none; padding: 0; font: inherit; color: var(--brand); text-decoration: underline; cursor: pointer; }

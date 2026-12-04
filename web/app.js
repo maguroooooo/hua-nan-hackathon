@@ -614,16 +614,10 @@ async function renderTrade(id, role) {
       ${flowSteps(...(FLOW_AT[t.status] || [1, ""]))}
     </div>
     <div id="action"></div>
-    ${evidenceCard(t)}
     ${concernCard(t, role)}
+    ${evidenceCard(t)}
     </div>
     <div class="col-side">
-    <div class="card ai-card">
-      <div class="row"><h2 style="margin:0">✦ 交易小幫手</h2></div>
-      <div class="chips" style="margin:8px 0">${["錢現在在哪裡？", "對方一直沒出貨怎麼辦？", "什麼時候會撥款？"].map((q) => `<button class="chip" data-q="${q}">${q}</button>`).join("")}</div>
-      <div class="row"><input id="ask-q" placeholder="問任何跟這筆交易有關的問題"><button class="btn" id="ask-btn">問</button></div>
-      <div id="ask-a"></div>
-    </div>
     <div class="card"><h2>交易紀錄</h2><ul class="timeline">${t.events.slice().reverse().map((e) =>
       `<li><span class="who">${esc(e.who)}</span>${esc(e.text)}<br><span class="time">${esc(e.time)}</span></li>`).join("")}</ul></div>
     </div>
@@ -669,8 +663,14 @@ const CONCERN_SAMPLE = {
 function concernCard(t, role) {
   const by = role === "seller" ? "賣家" : "買家";
   const mine = (t.concerns || []).filter((c) => c.by === by);
-  return `<div class="card">
-    <h2>🤔 有疑慮？傳上來</h2>
+  return `<div class="card ai-card">
+    <h2>✦ 交易小幫手</h2>
+    <p class="small muted">有問題直接問；收到怪怪的訊息，也可以傳上來讓 AI 檢查。</p>
+    <div class="chips" style="margin:8px 0">${["錢現在在哪裡？", "對方一直沒出貨怎麼辦？", "什麼時候會撥款？"].map((q) => `<button class="chip" data-q="${q}">${q}</button>`).join("")}</div>
+    <div class="row"><input id="ask-q" aria-label="問交易小幫手" placeholder="問任何跟這筆交易有關的問題"><button class="btn" id="ask-btn">問</button></div>
+    <div id="ask-a"></div>
+    <div class="sep"></div>
+    <h3 style="margin-top:0">🤔 有疑慮？傳上來</h3>
     <p class="small muted">對方或「客服」傳來的訊息、連結、付款通知、截圖，覺得怪怪的都丟進來。AI 會跟這筆交易的保管帳號比對，銀行人員也看得到；判斷高風險時，期限到了不會自動撥款。</p>
     ${dropField("c-img", "選擇截圖，或拖曳到這裡", "可以一次選多張（最多 8 張）")}
     <details class="fold">
