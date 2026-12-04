@@ -255,7 +255,7 @@ function renderCheck() {
   const conv = [state.images.length ? `截圖 ${state.images.length} 張` : "", state.text.trim() ? "文字" : ""].filter(Boolean).join("＋");
   view.innerHTML = `
     <div class="card">${flowSteps(1, "看 AI 檢查結果，決定下一步")}</div>
-    <div class="row" style="margin:4px 0 8px"><a href="#/" class="small">← 回上一步修改</a></div>
+    <div class="row" style="margin:4px 0 8px"><a href="#/" class="btn small">← 回上一步</a></div>
     <h1>AI 檢查結果</h1>
     <div class="cols">
       <div class="col-main"><div id="result"></div></div>
@@ -271,7 +271,6 @@ function renderCheck() {
             <tr><th>對話</th><td>${esc(conv)}</td></tr>
           </table>
           ${thumbs(state.images)}
-          <a class="btn block" href="#/">修改資料，重新檢查</a>
         </div>
         ${trustCard()}
       </div>
