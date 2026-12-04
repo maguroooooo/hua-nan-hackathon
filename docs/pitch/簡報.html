@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>價金轉繼站 一頁簡報</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+html,body{margin:0;background:#E8ECE7}x-shape{display:block}h1,p{margin:0}
+section{width:1920px;height:1080px;overflow:hidden;transform-origin:0 0}
+@media print{@page{size:1920px 1080px;margin:0}section{transform:none!important}}
+:root {
+  --bg: #F5F7F3;
+  --card: #FCFDFB;
+  --ink: #1E2B27;
+  --soft: #4A5A55;
+  --brand: #0D6B57;
+  --brand-soft: #E2EFEA;
+  --warn: #A9472F;
+  --warn-soft: #F6E9E4;
+}
+
+body { font-family: 'Noto Sans TC', Arial, sans-serif; color: var(--ink); }
+
+section {
+  padding: 84px 112px 64px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  box-sizing: border-box;
+}
+
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; }
+.head-text { display: flex; flex-direction: column; gap: 6px; }
+.eyebrow { font-size: 26px; font-weight: 700; color: var(--brand); letter-spacing: 2px; }
+.title { font-family: 'Huninn', 'Noto Sans TC', Arial, sans-serif; font-size: 88px; font-weight: 400; line-height: 1.05; color: var(--ink); }
+.tagline { font-size: 36px; color: var(--soft); line-height: 1.3; }
+.team { font-size: 28px; font-weight: 700; color: var(--brand); background: var(--brand-soft); padding: 12px 28px; border-radius: 99px; white-space: nowrap; }
+
+.stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 28px; }
+.stat { background: var(--warn-soft); border-radius: 28px; padding: 24px 32px; display: flex; flex-direction: column; gap: 6px; }
+.stat .num { font-family: 'Huninn', 'Noto Sans TC', Arial, sans-serif; font-size: 72px; line-height: 1; color: var(--warn); }
+.stat .txt { font-size: 26px; line-height: 1.35; color: var(--ink); }
+
+.flow { display: flex; align-items: stretch; gap: 14px; }
+.step { flex: 1; background: var(--card); border: 2px solid #CFE3DB; border-radius: 28px; padding: 22px 24px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 6px 18px rgba(13, 107, 87, 0.08); }
+.step .st { font-size: 30px; font-weight: 700; color: var(--brand); line-height: 1.3; }
+.step .ai { font-size: 24px; color: var(--soft); line-height: 1.4; }
+.flow .arrow { width: 34px; height: 20px; background: #8FBFB0; flex: none; align-self: center; }
+
+.gains { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 28px; }
+.gain { background: var(--brand-soft); border-radius: 28px; padding: 22px 32px; display: flex; flex-direction: column; gap: 6px; }
+.gain .who { font-size: 30px; font-weight: 700; color: var(--brand); }
+.gain .what { font-size: 26px; line-height: 1.4; color: var(--ink); }
+
+.source { font-size: 24px; color: var(--soft); }
+
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+.stats, .flow, .gains { animation: rise 500ms ease-out both; }
+.flow { animation-delay: 200ms; }
+.gains { animation-delay: 400ms; }
+</style></head><body>
+<section id="pitch">
+<div class="head">
+<div class="head-text">
+<p class="eyebrow">2026 臺大 × 華南金融科技黑客松</p>
+<h1 class="title">價金轉繼站</h1>
+<p class="tagline">FB、Threads、LINE 上的私下網購：錢先放華南銀行，收到貨才撥給賣家</p>
+</div>
+<p class="team">隊伍：五十嵐</p>
+</div>
+<div class="stats">
+<div class="stat"><p class="num">87.66%</p><p class="txt">網購詐騙發生在 FB、Threads 的比例（2026 年 3 月）</p></div>
+<div class="stat"><p class="num">+733%</p><p class="txt">網購詐騙財損兩年增加，同期電信網路詐騙財損 −71%</p></div>
+<div class="stat"><p class="num">第 1 名</p><p class="txt">假網路拍賣占全部詐欺 28.9%，最主要的詐騙手法（2026 上半年）</p></div>
+</div>
+<div class="flow">
+<div class="step"><p class="st">① 防詐檢查</p><p class="ai">AI 看對話、連結、帳號，比對警示帳戶</p></div>
+<x-shape kind="arrow-right" class="arrow"></x-shape>
+<div class="step"><p class="st">② 雙方確認</p><p class="ai">AI 從對話整理交易單，原始對話自動存證</p></div>
+<x-shape kind="arrow-right" class="arrow"></x-shape>
+<div class="step"><p class="st">③ 錢給銀行保管</p><p class="ai">轉帳到這筆交易專屬的華南虛擬帳號</p></div>
+<x-shape kind="arrow-right" class="arrow"></x-shape>
+<div class="step"><p class="st">④ 賣家出貨</p><p class="ai">AI 讀寄件單、查假單，有疑點不自動撥款</p></div>
+<x-shape kind="arrow-right" class="arrow"></x-shape>
+<div class="step"><p class="st">⑤ 收到貨才撥款</p><p class="ai">有爭議時 AI 整理證據，銀行人員決定</p></div>
+</div>
+<div class="gains">
+<div class="gain"><p class="who">買家</p><p class="what">收到貨才撥款，錢不會先被騙走；已經被騙也能轉給防詐專員、引導打 165</p></div>
+<div class="gain"><p class="who">賣家</p><p class="what">不用給個人帳號，帳戶不會被詐團拿去收贓款、變成警示帳戶</p></div>
+<div class="gain"><p class="who">華南銀行</p><p class="what">在匯款前就攔下詐騙，把沒有平台保護的私下交易帶進銀行</p></div>
+</div>
+<p class="source">資料來源：行政院打詐中心 2026/04/06、行政院 2026/08/25、內政部統計處 2026/09/07｜原型全部使用模擬資料</p>
+
+</section>
+<script>function fit(){const s=document.querySelector("section");if(matchMedia("print").matches)return;s.style.transform="scale("+Math.min(innerWidth/1920,innerHeight/1080)+")"}addEventListener("resize",fit);fit()</script>
+</body></html>
