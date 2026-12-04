@@ -302,8 +302,10 @@ function renderScanResult() {
         <button data-paid="1">已交易／交易中</button>
       </div>
       <div id="help-steps"></div>
-      <button class="btn block" id="to-hn" style="margin-top:10px">🏦 交給華南銀行防詐專員</button>
-      <p class="small muted" style="margin-top:6px">專員會看 AI 的檢查結果，在「我的交易」回覆你。銀行不會在 LINE、電話裡跟你要密碼或驗證碼。</p>
+      <div id="hn-box">
+        <button class="btn soft block" id="to-hn" style="margin-top:10px">🏦 交給華南銀行防詐專員</button>
+        <p class="small muted" style="margin-top:6px">專員會看 AI 的檢查結果，在「我的交易」回覆你。銀行不會在 LINE、電話裡跟你要密碼或驗證碼。</p>
+      </div>
       <div id="case-out"></div>
     </div>
     <div class="card" id="escrow-card" style="background:var(--brand-soft)">
@@ -311,11 +313,14 @@ function renderScanResult() {
       <p class="small">一樣用轉帳付款，但錢先放在華南銀行，${state.role === "buyer" ? "你收到貨確認沒問題才會撥給賣家。" : "買家付款後你就能確認錢已經進來，再出貨。"}</p>
       <button class="btn primary block" id="to-escrow">建立保管交易 →</button>
     </div>`;
-  let paid = null;  // 還沒選：不展開步驟
+  let paid = false;  // 預設「還沒交易」
   const showSteps = () => {
-    $("#help-steps").innerHTML = paid === null ? `<p class="small muted" style="margin-top:8px">選一個，看接下來該怎麼做。</p>` : helpSteps(paid, state.role);
+    $("#help-steps").innerHTML = helpSteps(paid, state.role);
     $("#escrow-card").style.display = paid ? "none" : "";
-    $("#paid").querySelectorAll("button").forEach((b) => b.classList.toggle("on", paid !== null && (b.dataset.paid === "1") === paid));
+    $("#hn-box").style.display = paid ? "" : "none";
+    $("#paid").querySelectorAll("button").forEach((b) => b.classList.toggle("on", (b.dataset.paid === "1") === paid));
+    // 還沒交易：專員只是「不確定時」的選項，用文字連結
+    view.querySelectorAll("[data-hn]").forEach((x) => x.addEventListener("click", () => $("#to-hn").click()));
   };
   $("#paid").addEventListener("click", (e) => { if (e.target.dataset.paid) { paid = e.target.dataset.paid === "1"; showSteps(); } });
   showSteps();
@@ -325,6 +330,7 @@ function renderScanResult() {
     $("#case-out").innerHTML = `<div class="alert-box ok" style="margin-top:10px">已轉給華南銀行防詐專員，案件編號 <b>${esc(c.id)}</b>。
       ${paid ? "這類案件會優先處理，但<b>請先打 165 報案</b>，警察通報後銀行才能暫停對方帳戶。" : "專員回覆會出現在「我的交易」。"}</div>`;
     $("#to-hn").disabled = true;
+    $("#hn-box").style.display = "";
   }));
   $("#to-escrow").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在整理交易單…", async () => {
     const r = state.extracted && state.extractKey === convKey() ? { deal: state.extracted, ...state.dealMeta }
@@ -350,7 +356,7 @@ function helpSteps(paid, role = "buyer") {
       "不要點對方傳的連結，也不要加對方給的 LINE「客服」。",
       "賣貨便不需要「簽署金流」或「實名認證」，真的客服也不會要你去 ATM 或網銀操作。",
       "請買家改用價金保管：買家先把錢付到華南銀行，你看到「銀行保管中」再出貨。",
-      `還是不確定，可以打 <a href="tel:165">165 反詐騙專線</a> 問，或交給華南銀行防詐專員看。`,
+      `還是不確定，可以打 <a href="tel:165">165 反詐騙專線</a> 問，或<button type="button" class="linklike" data-hn>交給華南銀行防詐專員看</button>。`,
     ];
     return `<ol class="clean" style="margin-top:10px">${s.map((x) => `<li>${x}</li>`).join("")}</ol>`;
   }
@@ -362,7 +368,7 @@ function helpSteps(paid, role = "buyer") {
   ] : [
     "先不要匯款，也不要點對方傳的連結、不要去 ATM 或網銀「操作認證」。",
     "改用下面的價金保管：錢先放在華南銀行，收到貨才撥給賣家。",
-    `還是不確定，可以打 <a href="tel:165">165 反詐騙專線</a> 問，或交給華南銀行防詐專員看。`,
+    `還是不確定，可以打 <a href="tel:165">165 反詐騙專線</a> 問，或<button type="button" class="linklike" data-hn>交給華南銀行防詐專員看</button>。`,
   ];
   return `<ol class="clean" style="margin-top:10px">${steps.map((x) => `<li>${x}</li>`).join("")}</ol>`;
 }
