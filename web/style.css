@@ -102,10 +102,10 @@ span.chip { cursor: default; }
 label.check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
 label.check input { width: 18px; height: 18px; accent-color: var(--brand); }
 .fold { margin-top: 12px; }
-.fold summary { cursor: pointer; list-style: none; font-size: 13px; font-weight: 600; padding: 6px 0; color: var(--ink); }
+.fold summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; font-size: 13px; font-weight: 600; padding: 6px 0; color: var(--ink); }
 .fold summary::-webkit-details-marker { display: none; }
-.fold summary::before { content: "＋ "; color: var(--brand); font-weight: 800; }
-.fold[open] summary::before { content: "－ "; }
+.fold summary::after { content: "展開 ◂"; flex: none; font-size: 12px; font-weight: 700; color: var(--brand); }
+.fold[open] summary::after { content: "收起 ▾"; }
 .fold textarea { margin-top: 4px; }
 .field-title { font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
 .drop {
