@@ -224,7 +224,7 @@ def check_received(trade: dict, images: list[str], note: str) -> tuple[dict, dic
 你的任務：比對「賣家刊登時的描述與照片」和「買家收到的商品照片」是否一致。
 前面幾張是刊登照片（若有），後面幾張是收貨照片，文字會說明各有幾張。
 只判斷看得出來的差異（型號、顏色、外觀損傷、配件），看不出來就說無法判斷。
-你的結果只是給買家參考，最後要不要確認收貨由買家決定。"""
+買家是在回報問題時才請你對照：只客觀列出看得到的差異，當作證據給銀行人員參考，不要替任何一方下結論。"""
     listing = trade.get("listing_images", [])[:2]
     received = images[:2]
     content = _image_blocks(listing + received)

@@ -906,17 +906,23 @@ function renderAction(t, role, link) {
       ${!t.confirm_deadline
         ? `<div class="alert-box ok">📦 還沒取貨。<b>物流顯示你已取貨後</b>，才開始算 ${t.policy.confirm_days} 天的確認期，不用擔心還沒拿到貨錢就被撥走。</div>`
         : shipFlags(t) ? "" : `<p class="small">請在 <b>${esc(t.confirm_deadline)}</b> 前確認，期限內沒提出問題會自動撥款給賣家。</p>`}
-      <h3>✦ 讓 AI 比對收到的商品</h3>
-      <p class="small muted">拍下收到的商品，AI 會跟刊登時的描述${t.listing_images.length ? "和照片" : ""}比對。</p>
-      ${dropField("recv", "拍照或選擇收貨照片，或拖曳到這裡", "最多 2 張：商品正面、瑕疵、配件")}
-      <input id="recv-note" placeholder="想補充的狀況（選填），例：盒子有壓痕" style="margin-top:8px">
-      <button class="btn block" id="recv-check">✦ AI 比對</button>
-      <div id="recv-out"></div>
-      <div class="row" style="margin-top:12px">
-        <button class="btn danger" style="flex:1" id="dispute-open">提出問題</button>
-        <button class="btn primary" style="flex:1" id="confirm">確認收貨，撥款</button>
+      <p class="small">商品沒問題就直接確認，不用拍照；有問題再回報。</p>
+      <button class="btn primary block" id="confirm">沒問題，確認收貨並撥款</button>
+      <button class="btn block" style="margin-top:10px" id="problem-open">商品有問題</button>
+      <div id="problem" hidden>
+        <div class="sep"></div>
+        <h3 style="margin-top:0">回報問題</h3>
+        <label for="d-reason">問題類型</label>
+        <div class="select-wrap"><select id="d-reason">${["商品與描述不符", "商品有損壞", "少了配件", "收到的是空包或其他東西", "其他"].map((r) => `<option>${r}</option>`).join("")}</select></div>
+        <p class="field-title">收到商品的照片</p>
+        ${dropField("recv", "拍照或選擇收貨照片，或拖曳到這裡", "最多 2 張：商品正面、瑕疵、配件")}
+        <label for="recv-note">說明</label>
+        <textarea id="recv-note" style="min-height:80px" placeholder="例：收到的顏色跟刊登的不一樣，也沒有充電線"></textarea>
+        <button class="btn block" id="recv-check">✦ 請 AI 對照刊登描述（選填）</button>
+        <p class="small muted" style="margin-top:6px">AI 只幫你把差異整理成證據，不會替你判定；最後由銀行人員看雙方證據處理。</p>
+        <div id="recv-out"></div>
+        <button class="btn danger block" id="d-send">送出問題，暫停撥款</button>
       </div>
-      <div id="dispute-form"></div>
     </div>
     <div class="card demo"><h2>Demo 用</h2>
       <div class="row wrap">
@@ -924,12 +930,20 @@ function renderAction(t, role, link) {
           : `<button class="btn ghost small" id="pickup">模擬：物流顯示買家已取貨</button>`}
         <button class="btn ghost small" id="demo-recv">模擬：上傳示範收貨照片</button>
       </div>
-      <p class="small muted" style="margin-top:6px">${t.confirm_deadline ? "" : "正式上線時，用寄件編號向物流業者查詢取貨狀態。"}收貨照片會帶入 docs/demo-images/07（灰色主機、沒有充電線），並直接請 AI 比對。</p>
+      <p class="small muted" style="margin-top:6px">${t.confirm_deadline ? "" : "正式上線時，用寄件編號向物流業者查詢取貨狀態。"}收貨照片會打開「商品有問題」，帶入 docs/demo-images/07（灰色主機、沒有充電線）並請 AI 對照。</p>
     </div>`;
     $("#pickup")?.addEventListener("click", (e) => busy(e.currentTarget, "", async () => { await api(`/trades/${t.id}/pickup`, {}); reload(t, role); }));
     let recvImgs = [];
     bindUpload("recv", (imgs) => (recvImgs = imgs), 2);
+    const openProblem = () => { $("#problem").hidden = false; $("#problem-open").hidden = true; };
+    $("#problem-open").addEventListener("click", () => { openProblem(); $("#problem").scrollIntoView({ behavior: "smooth", block: "start" }); });
+    $("#d-send").addEventListener("click", (e) => busy(e.currentTarget, "送出並請 AI 整理…", async () => {
+      if (!recvImgs.length && !$("#recv-note").value.trim()) throw new Error("請附上照片或寫一下狀況");
+      await api(`/trades/${t.id}/dispute`, { reason: $("#d-reason").value, text: $("#recv-note").value, images: recvImgs });
+      reload(t, role);
+    }));
     $("#demo-recv").addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
+      openProblem();
       const name = "07_收貨照片_灰色主機沒有充電線.png";
       const blob = await fetch(`/demo-images/${encodeURIComponent(name)}`).then((r) => { if (!r.ok) throw new Error("找不到示範收貨照片"); return r.blob(); });
       recvImgs = await readImages([new File([blob], name, { type: blob.type || "image/png" })], 2);
@@ -942,13 +956,12 @@ function renderAction(t, role, link) {
       const r = await api(`/trades/${t.id}/check-received`, { images: recvImgs, note: $("#recv-note").value });
       const c = r.check, cls = { 符合: "low", 部分不符: "mid", 明顯不符: "high" }[c.verdict] || "mid";
       $("#recv-out").innerHTML = `<div class="risk ${cls}"><div class="row"><b>比對結果：${esc(c.verdict)}</b><span class="spacer"></span>${aiTag(r)}</div>
-        <ul class="clean">${c.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p class="small">${esc(c.suggestion)}</p></div>
-        ${["部分不符", "明顯不符"].includes(c.verdict) ? mismatchSteps(t) : ""}`;
+        <ul class="clean">${c.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        <p class="small muted">AI 對照結果會附在問題裡給銀行人員參考，不是最後判定。</p></div>`;
     }));
     $("#confirm").addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
       await api(`/trades/${t.id}/confirm`, {}); reload(t, role);
     }));
-    bindDispute(t, role);
     bindDemo();
     return;
   }
@@ -990,17 +1003,6 @@ function renderAction(t, role, link) {
   if (S === "refunded") {
     box.innerHTML = `<div class="card center"><div style="font-size:40px">↩️</div><h2>已退款給買家</h2><p class="small">$${money(t.price)} 已退回買家。</p></div>${after}`;
   }
-}
-
-// 收到的東西跟描述不符時，下一步怎麼做
-function mismatchSteps(t) {
-  return `<div class="alert-box warn" style="margin-top:10px"><b>跟描述不符，接下來這樣做</b>
-    <ol class="clean" style="margin-top:6px">
-      <li><b>先不要按「確認收貨」</b>，錢會繼續放在銀行，賣家拿不到。</li>
-      <li>按下面的「提出問題」，附上收貨照片。可以先跟賣家談退貨退款或部分退款。</li>
-      <li>談不攏由華南銀行人員處理：依雙方都同意的交易單、存證的原始對話和照片，決定撥款或退款。</li>
-      <li>對結果有異議，可以下載「爭議資料包」交給外部機構，不用重新整理證據。</li>
-    </ol></div>`;
 }
 
 // 外部管道：依糾紛性質轉介。個人偶爾賣二手通常不算消保法的「企業經營者」，所以消保管道只適用商家
