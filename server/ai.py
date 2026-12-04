@@ -256,6 +256,7 @@ def summarize_dispute(trade: dict) -> tuple[dict, dict]:
         f"雙方回報的可疑內容（AI 已檢查）：{trade.get('concerns') or '無'}\n"
         f"建立交易時存下的原始對話（證據）：{(trade.get('evidence') or {}).get('text') or '無'}\n"
         f"賣家說法：{d.get('seller_text') or '賣家尚未回應'}\n"
+        f"銀行人員與雙方的聯絡紀錄：{d.get('contacts') or '無'}\n"
         f"交易紀錄：\n{events}"
     )
     content = _image_blocks(d.get("images", []) + (trade.get("evidence") or {}).get("images", []))

@@ -62,9 +62,6 @@ function readImages(files, max = 3) {
 
 const thumbs = (imgs) => imgs.length ? `<div class="thumbs">${imgs.map((s) => `<img src="${s}" alt="">`).join("")}</div>` : "";
 
-function uploadField(id, label, multiple = true) {
-  return `<label class="upload">📎 ${label}<input type="file" id="${id}" accept="image/*" ${multiple ? "multiple" : ""}></label><div id="${id}-thumbs"></div>`;
-}
 
 // 圖片上傳：可以一次選多張、分次加選、刪掉其中一張，也可以拖曳到 .drop 區塊
 function bindUpload(id, onChange, max = 3, initial = []) {
@@ -98,12 +95,12 @@ function bindUpload(id, onChange, max = 3, initial = []) {
   render();
 }
 
-function dropField(id, title, hint) {
+function dropField(id, title, hint, multiple = true) {
   return `<label class="drop" for="${id}">
       <span class="drop-icon" aria-hidden="true">📷</span>
       <b>${title}</b>
       <span class="small muted">${hint}</span>
-      <input type="file" id="${id}" accept="image/*" multiple>
+      <input type="file" id="${id}" accept="image/*" ${multiple ? "multiple" : ""}>
     </label>
     <div id="${id}-thumbs"></div>`;
 }
@@ -410,7 +407,8 @@ function renderNew() {
       </div>
       <label>商品狀況</label><input id="f-cond" value="${esc(d.condition)}" placeholder="例：九成新，盒裝配件都在">
       <label>其他約定</label><input id="f-notes" value="${esc(d.notes)}">
-      ${uploadField("listing", "上傳刊登照片（收貨時給 AI 比對，選填）")}
+      <p class="field-title">刊登照片（選填）</p>
+      ${dropField("listing", "選擇圖片，或拖曳到這裡", "收貨時給 AI 比對，最多 2 張")}
     </div>
     <div class="card">
       <div class="row"><h2 style="margin:0">這筆交易的保管規則</h2><span class="spacer"></span><span class="badge ${levelClass(risk)}">AI 判斷：${risk}風險</span></div>
@@ -422,8 +420,7 @@ function renderNew() {
       </ul>
       <button class="btn primary block" id="create">建立保管交易</button>
     </div>`;
-  bindUpload("listing", (imgs) => (state.listingImages = imgs), 2);
-  $("#listing-thumbs").innerHTML = thumbs(state.listingImages);
+  bindUpload("listing", (imgs) => (state.listingImages = imgs), 2, state.listingImages);
   $("#create").addEventListener("click", (e) => busy(e.currentTarget, "建立中…", async () => {
     const deal = {
       item: $("#f-item").value.trim(), price: Number($("#f-price").value || 0), delivery: $("#f-delivery").value,
@@ -668,7 +665,8 @@ function renderAction(t, role, link) {
       <div class="alert-box ok" style="margin-top:0">🏦 銀行已確認收到 $${money(t.price)}，款項保管中，可以安心${meetup ? "面交" : "出貨"}。</div>
       <h2 style="margin-top:14px">${meetup ? "面交完成後按下方按鈕" : `請在 ${esc(t.ship_deadline)} 前出貨`}</h2>
       ${meetup ? "" : `
-        ${uploadField("receipt", "拍寄件單據，AI 自動讀出寄件編號", false)}
+        <p class="field-title">寄件單據</p>
+        ${dropField("receipt", "拍照或選擇寄件單，或拖曳到這裡", "AI 會自動讀出物流業者和寄件編號", false)}
         <div id="receipt-out"></div>
         <label>物流業者</label><input id="carrier" placeholder="例：黑貓宅急便">
         <label>寄件編號</label><input id="tracking" placeholder="例：9071-2345-6789">`}
@@ -714,7 +712,7 @@ function renderAction(t, role, link) {
         : shipFlags(t) ? "" : `<p class="small">請在 <b>${esc(t.confirm_deadline)}</b> 前確認，期限內沒提出問題會自動撥款給賣家。</p>`}
       <h3>✦ 讓 AI 比對收到的商品</h3>
       <p class="small muted">拍下收到的商品，AI 會跟刊登時的描述${t.listing_images.length ? "和照片" : ""}比對。</p>
-      ${uploadField("recv", "上傳收貨照片", true)}
+      ${dropField("recv", "拍照或選擇收貨照片，或拖曳到這裡", "最多 2 張：商品正面、瑕疵、配件")}
       <input id="recv-note" placeholder="想補充的狀況（選填），例：盒子有壓痕" style="margin-top:8px">
       <button class="btn block" id="recv-check">✦ AI 比對</button>
       <div id="recv-out"></div>
@@ -758,10 +756,14 @@ function renderAction(t, role, link) {
       <h2>爭議處理中</h2>
       <p class="small">錢繼續由銀行保管，雙方都拿不到，直到銀行人員看完雙方說法後處理。</p>
       <div class="msg"><b>${esc(d.by || "買家")}：</b>${esc(d.reason)}。${esc(d.buyer_text)}${d.seller_text ? `\n<b>賣家：</b>${esc(d.seller_text)}` : ""}</div>
+      ${contactBox(t, role)}
       ${!isBuyer && !d.seller_text ? `<label>你的說明</label><textarea id="reply" style="min-height:80px" placeholder="例：寄出前有拍照，商品是完整的"></textarea>
         <button class="btn primary block" id="reply-btn">送出說明</button>` : ""}
     </div>
     <div class="card"><h2>如果談不攏</h2>${outsideRoutes()}${reportLink(t, role)}</div>`;
+    $("#cr-btn")?.addEventListener("click", (e) => busy(e.currentTarget, "送出中…", async () => {
+      await api(`/trades/${t.id}/contact-reply`, { role, text: $("#cr-text").value }); reload(t, role);
+    }));
     $("#reply-btn")?.addEventListener("click", (e) => busy(e.currentTarget, "送出並更新 AI 整理…", async () => {
       const text = $("#reply").value.trim();
       if (!text) throw new Error("請填寫說明");
@@ -839,7 +841,9 @@ async function renderReport(id, role) {
       ${t.received_check ? `<p><b>AI 比對結果：${esc(t.received_check.verdict)}</b></p><ul class="clean">${t.received_check.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="small">沒有做收貨比對。</p>`}
       ${d ? `<h2>五、爭議內容</h2>
         <table class="kv">${row("提出", esc(d.by || "買家"))}${row("原因", esc(d.reason))}${row("買家說法", esc(d.buyer_text))}${row("賣家說法", esc(d.seller_text || "賣家尚未回應"))}
-          ${row("銀行人員處理結果", d.resolution ? (d.resolution === "release" ? "撥款給賣家" : "退款給買家") : "處理中")}</table>
+          ${row("銀行人員處理結果", d.resolution ? (d.resolution === "release" ? "撥款給賣家" : "退款給買家") : "處理中")}
+          ${row("處置理由", esc([...(d.resolution_reasons || []), d.resolution_note || ""].filter(Boolean).join("；")))}</table>
+        ${(d.contacts || []).length ? `<h3>銀行人員與雙方的聯絡紀錄</h3><ul class="clean">${d.contacts.map((c) => `<li>${esc(c.time)}｜${esc(c.from)} → ${esc(c.to)}：${esc(c.text)}</li>`).join("")}</ul>` : ""}
         ${thumbs(d.images || [])}
         ${s ? `<h3>AI 整理（僅供參考，由人員決定）</h3><ul class="clean">${s.timeline.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
           <p class="small">已有證據：${s.evidence.map(esc).join("；") || "無"}</p>` : ""}` : ""}
@@ -952,7 +956,8 @@ function bindDispute(t, role) {
       <label>問題類型</label>
       <select id="d-reason">${["賣家沒有出貨或聯絡不到", "商品與描述不符", "商品有損壞", "收到的是空包或其他東西", "其他"].map((r) => `<option>${r}</option>`).join("")}</select>
       <label>說明</label><textarea id="d-text" style="min-height:80px"></textarea>
-      ${uploadField("d-img", "附上照片（選填）")}
+      <p class="field-title">附上照片（選填）</p>
+      ${dropField("d-img", "選擇圖片，或拖曳到這裡", "最多 2 張")}
       <button class="btn danger block" id="d-send">送出，暫停撥款</button>`;
     if (/不符/.test($("#recv-out")?.innerText || "")) $("#d-reason").value = "商品與描述不符";
     let imgs = [];
@@ -1007,7 +1012,8 @@ async function renderOps(openId) {
         ${c.text ? `<div class="msg small">${esc(c.text)}</div>` : ""}
         <div class="row" style="margin-top:6px"><input id="reply-${c.id}" value="${c.paid ? "已協助通報，請盡快撥打 165 報案並保留匯款紀錄。" : "確認是常見詐騙手法，請不要匯款，建議改用價金保管。"}"><button class="btn" style="flex:none;white-space:nowrap" data-case="${c.id}">回覆</button></div>
       </div>`).join("")}</div>` : ""}
-    ${disputes.map((t) => disputeCard(t)).join("")}
+    ${disputes.length ? `<h2 style="margin-top:8px">待處理爭議（${disputes.length}）</h2>` : ""}
+    ${disputes.map((t) => disputeBrief(t)).join("")}
     </div>
     <div class="col-side">
     <div class="card"><h2>所有交易</h2>${list.length ? list.map((t) => `
@@ -1021,13 +1027,6 @@ async function renderOps(openId) {
     toast("已回覆");
     renderOps();
   })));
-  view.querySelectorAll("[data-resolve]").forEach((b) => b.addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
-    const [id, outcome] = b.dataset.resolve.split(":");
-    const note = $(`#note-${id}`).value;
-    await api(`/trades/${id}/resolve`, { outcome, note });
-    toast(outcome === "release" ? "已撥款給賣家" : "已退款給買家");
-    renderOps();
-  })));
 }
 
 // 雙方回報的可疑內容（只有銀行後台看得到全部）
@@ -1037,27 +1036,130 @@ function concernList(t) {
     `<li>${esc(x.by)}｜${esc(x.risk_level)}風險｜${esc(x.content_type || "")}：${esc(x.summary)}${x.bank_checks?.length ? "（" + x.bank_checks.map(esc).join("；") + "）" : ""}</li>`).join("")}</ul></div>` : "";
 }
 
-function disputeCard(t) {
+// 後台列表：只放事件簡介，點進去才處理
+function disputeBrief(t) {
   const d = t.dispute, s = d.ai_summary;
-  return `<div class="card ai-card">
+  const flags = [
+    t.shipping?.suspicious ? `<span class="badge mid">單據疑點</span>` : "",
+    (t.concerns || []).some((c) => c.risk_level !== "低") ? `<span class="badge mid">使用者回報</span>` : "",
+    d.seller_text ? `<span class="badge status">賣家已回應</span>` : `<span class="badge">賣家未回應</span>`,
+    s ? `<span class="badge" style="background:var(--ai-soft);color:var(--ai)">AI 建議：${esc(s.suggested_outcome)}</span>` : "",
+  ].join("");
+  return `<a class="card brief" href="#/ops/${t.id}">
     <div class="row"><span class="badge high">${d.by === "系統" ? "系統轉人工" : "爭議"}</span><b>${esc(t.item)}</b><span class="spacer"></span><b>$${money(t.price)}</b></div>
-    ${shipFlags(t) ? `<div class="alert-box warn"><b>寄件單據疑點</b>${shipFlags(t)}</div>` : ""}
-    ${concernList(t)}
-    ${evidenceCard(t)}
-    ${s ? `
-      <div class="row" style="margin-top:10px"><h2 style="margin:0">✦ AI 爭議整理</h2><span class="spacer"></span>${aiTag(s)}</div>
-      <h3>事件經過</h3><ul class="clean">${s.timeline.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-      <h3>買家說法</h3><p>${esc(s.buyer_claim)}</p>
-      <h3>賣家說法</h3><p>${esc(s.seller_claim)}</p>
-      <h3>已有證據</h3><ul class="clean">${s.evidence.map((x) => `<li>${esc(x)}</li>`).join("") || "<li>無</li>"}</ul>
-      <h3>還缺的證據</h3><ul class="clean">${s.missing_evidence.map((x) => `<li>${esc(x)}</li>`).join("") || "<li>無</li>"}</ul>
-      <div class="alert-box" style="background:var(--ai-soft);color:var(--ai)"><b>AI 建議：${esc(s.suggested_outcome)}</b><br>${esc(s.rationale)}</div>` : ""}
-    <label>處理備註</label><input id="note-${t.id}" placeholder="例：賣家提供寄出前照片，判定撥款">
-    <div class="row" style="margin-top:10px">
-      <button class="btn" style="flex:1" data-resolve="${t.id}:refund">退款給買家</button>
-      <button class="btn primary" style="flex:1" data-resolve="${t.id}:release">撥款給賣家</button>
+    <p style="margin:8px 0 6px">${esc(d.by || "買家")}提出：${esc(d.reason)}${d.buyer_text ? `｜${esc(d.buyer_text.slice(0, 40))}${d.buyer_text.length > 40 ? "…" : ""}` : ""}</p>
+    <div class="chips">${flags}</div>
+    <div class="row" style="margin-top:8px"><span class="small muted">交易編號 ${t.id}</span><span class="spacer"></span><span class="small" style="color:var(--brand);font-weight:700">查看並處理 ›</span></div>
+  </a>`;
+}
+
+const RESOLVE_REASONS = [
+  "賣家提供了出貨前的商品照片或影片",
+  "寄件單據查核無誤，物流顯示已取貨",
+  "收到的商品與雙方同意的交易單不符",
+  "寄件單據有疑點，無法證明已出貨",
+  "賣家在期限內沒有回應",
+  "買家沒有提供收貨照片或證據",
+  "雙方已協商同意這個結果",
+];
+
+// 後台爭議案件：① 綜整 → ② 聯絡買家／賣家 → ③ 行員處理
+async function renderOpsCase(id) {
+  let t;
+  try { t = await api(`/trades/${id}`); } catch (e) { view.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  const d = t.dispute;
+  if (!d) { view.innerHTML = `<a class="btn small" href="#/ops">← 回後台</a><div class="card">這筆交易沒有爭議。</div>`; return; }
+  const s = d.ai_summary, open = t.status === "disputed";
+  const contacts = d.contacts || [];
+  view.innerHTML = `
+    <div class="row" style="margin-bottom:8px"><a class="btn small" href="#/ops">← 回後台</a><span class="spacer"></span><a class="small" href="#/t/${t.id}/report?as=ops">完整資料包 ›</a></div>
+    <div class="card">
+      <div class="row"><span class="badge high">${d.by === "系統" ? "系統轉人工" : "爭議"}</span><span class="badge status">${esc(t.status_label)}</span><span class="spacer"></span><span class="small muted">交易編號 ${t.id}</span></div>
+      <h1 style="margin-top:10px">${esc(t.item)}</h1>
+      <div class="row"><span class="price">$${money(t.price)}</span><span class="spacer"></span><span class="small muted">${esc(t.delivery)}</span></div>
+      <p class="small">${esc(d.by || "買家")}提出：<b>${esc(d.reason)}</b></p>
     </div>
-    <p class="small muted" style="margin-top:6px">AI 只負責整理，最後由人員決定。<a href="#/t/${t.id}/report?as=ops">完整資料包</a></p>
+    <div class="cols">
+    <div class="col-main">
+      <div class="card ai-card">
+        <h2>① 綜整</h2>
+        ${shipFlags(t) ? `<div class="alert-box warn"><b>寄件單據疑點</b>${shipFlags(t)}</div>` : ""}
+        ${concernList(t)}
+        <h3>雙方說法</h3>
+        <div class="msg"><b>買家：</b>${esc(d.buyer_text || "（未填寫）")}${d.seller_text ? `\n<b>賣家：</b>${esc(d.seller_text)}` : "\n<b>賣家：</b>尚未回應"}</div>
+        ${s ? `
+          <div class="row" style="margin-top:12px"><h3 style="margin:0">✦ AI 爭議整理</h3><span class="spacer"></span>${aiTag(s)}</div>
+          <h3>事件經過</h3><ul class="clean">${s.timeline.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+          <h3>已有證據</h3><ul class="clean">${s.evidence.map((x) => `<li>${esc(x)}</li>`).join("") || "<li>無</li>"}</ul>
+          <h3>還缺的證據</h3><ul class="clean">${s.missing_evidence.map((x) => `<li>${esc(x)}</li>`).join("") || "<li>無</li>"}</ul>
+          <div class="alert-box" style="background:var(--ai-soft);color:var(--ai)"><b>AI 建議：${esc(s.suggested_outcome)}</b><br>${esc(s.rationale)}</div>` : ""}
+        ${thumbs(d.images || [])}
+      </div>
+      ${evidenceCard(t)}
+    </div>
+    <div class="col-side">
+      <div class="card">
+        <h2>② 聯絡買家／賣家</h2>
+        ${contacts.length ? `<ul class="timeline">${contacts.map((c) => `<li><span class="who">${esc(c.from)} → ${esc(c.to)}</span>${esc(c.text)}<br><span class="time">${esc(c.time)}</span></li>`).join("")}</ul>` : `<p class="small muted">還沒有聯絡紀錄。</p>`}
+        ${open ? `
+          <div class="seg" id="c-to" style="margin-top:10px"><button data-to="buyer" class="on">聯絡買家</button><button data-to="seller">聯絡賣家</button></div>
+          <div class="chips" style="margin:10px 0">${(s?.missing_evidence?.length ? s.missing_evidence.map((x) => `請提供：${x}`) : ["請提供出貨前的商品照片或影片", "請提供收到商品的開箱照片或影片", "請提供完整的對話紀錄"]).slice(0, 3)
+            .map((x) => `<button class="chip" data-tpl="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+          <textarea id="c-msg" style="min-height:80px" placeholder="要請對方補充什麼？"></textarea>
+          <button class="btn block" id="c-send">傳送給買家</button>
+          <p class="small muted" style="margin-top:6px">訊息會出現在對方的交易頁，對方可以直接回覆。</p>` : ""}
+      </div>
+      <div class="card">
+        <h2>③ 行員處理</h2>
+        ${open ? `
+          <p class="small muted">勾選理由，或寫下處置說明（至少一項），處理結果會留在交易紀錄和資料包裡。</p>
+          ${RESOLVE_REASONS.map((r, i) => `<label class="check" style="margin-top:8px;font-weight:400"><input type="checkbox" data-reason="${i}"> ${esc(r)}</label>`).join("")}
+          <label for="r-note">處置說明</label>
+          <textarea id="r-note" style="min-height:80px" placeholder="例：賣家提供寄出前影片，商品與交易單相符，判定撥款"></textarea>
+          <div class="row" style="margin-top:12px">
+            <button class="btn" style="flex:1" data-resolve="refund">退款給買家</button>
+            <button class="btn primary" style="flex:1" data-resolve="release">撥款給賣家</button>
+          </div>
+          <p class="small muted" style="margin-top:6px">AI 只負責整理，最後由人員決定。</p>`
+        : `<div class="alert-box ok" style="margin-top:0"><b>已處理：${d.resolution === "release" ? "撥款給賣家" : "退款給買家"}</b>（${esc(d.resolved_at || "")}）<br>
+            理由：${esc([...(d.resolution_reasons || []), d.resolution_note || ""].filter(Boolean).join("；") || "未記錄")}</div>`}
+      </div>
+    </div>
+    </div>`;
+  if (!open) return;
+  let to = "buyer";
+  $("#c-to").addEventListener("click", (e) => {
+    if (!e.target.dataset.to) return;
+    to = e.target.dataset.to;
+    $("#c-to").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.to === to));
+    $("#c-send").textContent = to === "buyer" ? "傳送給買家" : "傳送給賣家";
+  });
+  view.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => ($("#c-msg").value = b.dataset.tpl)));
+  $("#c-send").addEventListener("click", (e) => busy(e.currentTarget, "傳送中…", async () => {
+    await api(`/trades/${t.id}/contact`, { to, text: $("#c-msg").value });
+    toast(to === "buyer" ? "已傳送給買家" : "已傳送給賣家");
+    renderOpsCase(id);
+  }));
+  view.querySelectorAll("[data-resolve]").forEach((b) => b.addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
+    const reasons = [...view.querySelectorAll("[data-reason]:checked")].map((x) => RESOLVE_REASONS[Number(x.dataset.reason)]);
+    const note = $("#r-note").value.trim();
+    if (!reasons.length && !note) throw new Error("請勾選處置理由，或輸入處置說明");
+    await api(`/trades/${t.id}/resolve`, { outcome: b.dataset.resolve, note, reasons });
+    toast(b.dataset.resolve === "release" ? "已撥款給賣家" : "已退款給買家");
+    renderOpsCase(id);
+  })));
+}
+
+// 買賣雙方：銀行人員傳來的訊息，可以直接回覆
+function contactBox(t, role) {
+  const who = role === "seller" ? "賣家" : "買家";
+  const mine = (t.dispute?.contacts || []).filter((c) => c.to === who || c.from === who);
+  if (!mine.some((c) => c.to === who)) return "";
+  return `<div class="alert-box" style="background:var(--brand-soft);color:var(--ink)">
+    <b>🏦 華南銀行人員的訊息</b>
+    <ul class="clean">${mine.map((c) => `<li><b>${c.from === "銀行" ? "銀行人員" : "你"}：</b>${esc(c.text)} <span class="small muted">${esc(c.time)}</span></li>`).join("")}</ul>
+    <textarea id="cr-text" style="min-height:70px;margin-top:6px" placeholder="回覆銀行人員，例：我有寄出前的影片，已上傳到雲端"></textarea>
+    <button class="btn small" id="cr-btn" style="margin-top:6px">回覆</button>
   </div>`;
 }
 
@@ -1077,6 +1179,7 @@ async function route() {
   if (path === "/check") return renderCheck();
   if (path === "/list") return renderList();
   if (path === "/ops") return renderOps();
+  if (path.startsWith("/ops/")) return renderOpsCase(path.slice(5));
   return renderHome();
 }
 

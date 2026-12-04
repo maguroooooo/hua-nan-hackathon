@@ -82,6 +82,17 @@ class TextIn(BaseModel):
 class ResolveIn(BaseModel):
     outcome: str  # release | refund
     note: str = ""
+    reasons: list[str] = []
+
+
+class ContactIn(BaseModel):
+    to: str = "buyer"  # 銀行人員聯絡的對象：buyer | seller
+    text: str
+
+
+class ContactReplyIn(BaseModel):
+    role: str = "buyer"
+    text: str
 
 
 class AskIn(BaseModel):
@@ -250,7 +261,19 @@ def _summarize(tid: str) -> dict:
 
 @app.post("/api/trades/{tid}/resolve")
 def resolve(tid: str, body: ResolveIn):
-    return _flow(tid, lambda t: store.resolve(t, body.outcome, body.note))
+    return _flow(tid, lambda t: store.resolve(t, body.outcome, body.note, body.reasons))
+
+
+@app.post("/api/trades/{tid}/contact")
+def contact(tid: str, body: ContactIn):
+    """銀行人員聯絡買家或賣家（Demo：訊息出現在對方的交易頁）。"""
+    return _flow(tid, lambda t: store.contact(t, body.to, body.text))
+
+
+@app.post("/api/trades/{tid}/contact-reply")
+def contact_reply(tid: str, body: ContactReplyIn):
+    _flow(tid, lambda t: store.contact_reply(t, body.role, body.text))
+    return _summarize(tid)
 
 
 @app.post("/api/trades/{tid}/pickup")

@@ -318,15 +318,42 @@ def seller_reply(t: dict, text: str) -> None:
     _event(t, "賣家", f"回應：{text}")
 
 
-def resolve(t: dict, outcome: str, note: str) -> None:
+def contact(t: dict, to: str, text: str) -> None:
+    """銀行人員聯絡買家或賣家，請對方補充說明或證據。"""
     _need(t, "disputed")
+    if not text.strip():
+        raise FlowError("請輸入要傳給對方的內容")
+    who = "賣家" if to == "seller" else "買家"
+    t["dispute"].setdefault("contacts", []).append({"from": "銀行", "to": who, "text": text.strip(), "time": _now()})
+    _event(t, "銀行", f"人員請{who}補充：{text.strip()}")
+
+
+def contact_reply(t: dict, role: str, text: str) -> None:
+    _need(t, "disputed")
+    if not text.strip():
+        raise FlowError("請輸入回覆內容")
+    who = "賣家" if role == "seller" else "買家"
+    t["dispute"].setdefault("contacts", []).append({"from": who, "to": "銀行", "text": text.strip(), "time": _now()})
+    _event(t, who, f"回覆銀行人員：{text.strip()}")
+
+
+def resolve(t: dict, outcome: str, note: str, reasons: list[str] | None = None) -> None:
+    _need(t, "disputed")
+    reasons = [r for r in (reasons or []) if r.strip()]
+    note = note.strip()
+    if not reasons and not note:
+        raise FlowError("請勾選處置理由，或輸入處置說明")
+    why = "；".join(reasons + ([note] if note else []))
     if outcome == "release":
         t["status"] = "released"
-        _event(t, "銀行", f"人員判定撥款給賣家 {t['price']:,} 元。{note}")
+        _event(t, "銀行", f"人員判定撥款給賣家 {t['price']:,} 元。理由：{why}")
     else:
         t["status"] = "refunded"
-        _event(t, "銀行", f"人員判定退款給買家 {t['price']:,} 元。{note}")
+        _event(t, "銀行", f"人員判定退款給買家 {t['price']:,} 元。理由：{why}")
     t["dispute"]["resolution"] = outcome
+    t["dispute"]["resolution_reasons"] = reasons
+    t["dispute"]["resolution_note"] = note
+    t["dispute"]["resolved_at"] = _now()
 
 
 def _digits(s: str) -> str:
