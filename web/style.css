@@ -71,7 +71,7 @@ input, textarea, select {
 }
 textarea { min-height: 150px; resize: vertical; }
 input::placeholder, textarea::placeholder { color: #9a9fa6; }
-input:focus, textarea:focus, select:focus { outline: 2px solid var(--brand); border-color: transparent; background: #fff; }
+input:focus, textarea:focus, select:focus { outline: 2px solid #b9c3d1; border-color: transparent; background: #fff; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
