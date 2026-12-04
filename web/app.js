@@ -78,9 +78,15 @@ function bindUpload(id, onChange, max = 3) {
 
 // ---------------- 首頁：防詐檢查 ----------------
 
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? "晚安" : h < 11 ? "早安" : h < 18 ? "午安" : "晚安";
+}
+
 async function renderHome() {
   const samples = await api("/samples").catch(() => []);
   view.innerHTML = `
+    <p class="greet">${greeting()}</p>
     <h1>網購有疑慮，先讓 AI 看一下</h1>
     <p class="sub">二手交易、網拍、社群上的賣場都能用。對話、對方傳的連結、付款頁面、匯款帳號、寄件單…覺得怪怪的都丟進來。AI 會告訴你哪裡有問題，需要的話幫你轉給華南銀行防詐專員或 165。</p>
     <div class="card">
