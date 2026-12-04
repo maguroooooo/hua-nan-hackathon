@@ -98,6 +98,15 @@ span.chip { cursor: default; }
 .thumbs img { width: 64px; height: 64px; object-fit: cover; border-radius: 14px; border: 1px solid var(--line); }
 .upload { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--brand); cursor: pointer; margin-top: 10px; }
 .upload input { display: none; }
+.ai-filled { border: 1.5px dashed var(--ai) !important; background: #fff !important; }
+label.check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
+label.check input { width: 18px; height: 18px; accent-color: var(--brand); }
+.fold { margin-top: 12px; }
+.fold summary { cursor: pointer; list-style: none; font-size: 13px; font-weight: 600; padding: 6px 0; color: var(--ink); }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary::before { content: "＋ "; color: var(--brand); font-weight: 800; }
+.fold[open] summary::before { content: "－ "; }
+.fold textarea { margin-top: 4px; }
 .field-title { font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
 .drop {
   display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0;

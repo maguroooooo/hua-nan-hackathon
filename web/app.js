@@ -6,7 +6,7 @@ const money = (n) => Number(n || 0).toLocaleString("zh-TW");
 const levelClass = (l) => ({ 高: "high", 中: "mid", 低: "low" }[l] || "mid");
 
 // 首頁的輸入與結果，切換頁面後回來還在
-const state = { role: "buyer", text: "", account: "", images: [], basic: { item: "", price: "", delivery: "超商寄件", condition: "" }, scan: null, scanMeta: null, deal: null, dealMeta: null, listingImages: [] };
+const state = { role: "buyer", text: "", account: "", images: [], basic: { item: "", price: "", delivery: "超商寄件", condition: "" }, basicSrc: {}, basicChecked: false, extracted: null, extractKey: "", scan: null, scanMeta: null, deal: null, dealMeta: null, listingImages: [] };
 
 async function api(path, body) {
   const res = await fetch("/api" + path, body === undefined ? {} : {
@@ -110,6 +110,55 @@ function dropField(id, title, hint) {
 
 // ---------------- 首頁：防詐檢查 ----------------
 
+// ---------------- 上傳對話後自動填基本資料（請使用者自己檢查） ----------------
+
+const convKey = () => `${state.text.trim()}|${state.images.length}|${state.images.map((x) => x.length).join(",")}`;
+
+function paintBasic() {
+  view.querySelectorAll("[data-basic]").forEach((el) => {
+    const k = el.dataset.basic;
+    if (state.basic[k] !== undefined) el.value = state.basic[k];
+    el.classList.toggle("ai-filled", state.basicSrc[k] === "ai");
+  });
+  const cb = $("#b-check");
+  if (cb) cb.checked = state.basicChecked;
+}
+
+async function autofill(force = false) {
+  const st = $("#af-status");
+  if (!state.text.trim() && !state.images.length) {
+    if (force && st) st.textContent = "請先上傳對話截圖或貼上文字。";
+    return;
+  }
+  const key = convKey();
+  if (!force && key === state.extractKey) return;
+  state.extractKey = key;
+  if (st) st.innerHTML = `<span class="loading"></span> AI 正在從對話填入基本資料…`;
+  try {
+    const r = await api("/extract", { text: state.text, images: state.images });
+    if (key !== convKey()) return;  // 等待中對話又改了，交給下一次
+    state.extracted = r.deal; state.dealMeta = r;
+    const d = r.deal;
+    const vals = {
+      item: d.item && !d.item.startsWith("（") ? d.item : "",
+      price: d.price > 0 ? String(d.price) : "",
+      delivery: ["超商寄件", "宅配/郵寄", "面交"].includes(d.delivery) ? d.delivery : "",
+      condition: d.condition || "",
+    };
+    let n = 0;
+    for (const [k, v] of Object.entries(vals)) {
+      if (!v || (!force && state.basicSrc[k] === "user" && state.basic[k])) continue;
+      state.basic[k] = v; state.basicSrc[k] = "ai"; n++;
+    }
+    if (n) state.basicChecked = false;
+    paintBasic();
+    if (st) st.innerHTML = n ? `✦ AI 已從對話填入 ${n} 項（虛線框的欄位），<b>請逐項檢查</b>，有錯直接改。${r.ai_used ? "" : "（示範結果）"}`
+      : "AI 沒有從對話找到基本資料，請自己填寫。";
+  } catch (e) {
+    if (st) st.textContent = "AI 自動填入失敗，請自己填寫。";
+  }
+}
+
 function greeting() {
   const h = new Date().getHours();
   return h < 5 ? "晚安" : h < 11 ? "早安" : h < 18 ? "午安" : "晚安";
@@ -132,9 +181,14 @@ async function renderHome() {
       </div>
       <p class="field-title">上傳截圖或照片</p>
       ${dropField("shots", "選擇圖片，或拖曳到這裡", "可以一次選多張（最多 8 張）：對話截圖、賣場頁面、付款頁面、匯款帳號、寄件單都可以")}
-      <label for="chat">補充說明或貼上文字（選填）</label>
-      <textarea id="chat" style="min-height:96px" placeholder="例：對方說很多人在問，要我先匯款才出貨…（也可以貼連結或對話文字）">${esc(state.text)}</textarea>
-      <h2 style="margin-top:20px">填基本資料</h2>
+      <details class="fold" ${state.text.trim() ? "open" : ""}>
+        <summary>補充說明或貼上文字（選填）</summary>
+        <textarea id="chat" aria-label="補充說明或貼上文字" style="min-height:96px" placeholder="例：對方說很多人在問，要我先匯款才出貨…（也可以貼連結或對話文字）">${esc(state.text)}</textarea>
+      </details>
+      <div class="row" style="margin-top:20px"><h2 style="margin:0">填基本資料</h2><span class="spacer"></span>
+        <button type="button" class="btn small" id="af-btn">✦ 從對話自動填入</button></div>
+      <p class="small" id="af-status" style="color:var(--ai)">${Object.values(state.basicSrc).includes("ai")
+        ? "✦ AI 已從對話填入（虛線框的欄位），<b>請逐項檢查</b>，有錯直接改。" : "上傳對話後，AI 會自動填入，你再檢查一次。"}</p>
       <label for="b-item">品項</label>
       <input id="b-item" data-basic="item" placeholder="例：Switch OLED 白色" value="${esc(state.basic.item)}">
       <div class="row">
@@ -143,6 +197,7 @@ async function renderHome() {
       </div>
       <label for="b-cond">商品狀況（選填）</label>
       <input id="b-cond" data-basic="condition" placeholder="例：九成新，盒裝配件都在" value="${esc(state.basic.condition)}">
+      <label class="check"><input type="checkbox" id="b-check" ${state.basicChecked ? "checked" : ""}> 我已檢查過基本資料，內容正確</label>
       <label for="acct">對方要你匯款的帳號（選填）</label>
       <input id="acct" inputmode="numeric" placeholder="例：822-0123456789012" value="${esc(state.account)}">
       <button class="btn primary block" id="scan-btn">✦ 下一步：AI 檢查</button>
@@ -163,17 +218,28 @@ async function renderHome() {
   });
   $("#chat").addEventListener("input", (e) => (state.text = e.target.value));
   $("#acct").addEventListener("input", (e) => (state.account = e.target.value));
-  view.querySelectorAll("[data-basic]").forEach((el) => el.addEventListener("input", () => (state.basic[el.dataset.basic] = el.value)));
-  bindUpload("shots", (imgs) => (state.images = imgs), 8, state.images);
+  view.querySelectorAll("[data-basic]").forEach((el) => el.addEventListener("input", () => {
+    state.basic[el.dataset.basic] = el.value;
+    state.basicSrc[el.dataset.basic] = "user";
+    el.classList.remove("ai-filled");
+  }));
+  $("#b-check").addEventListener("change", (e) => (state.basicChecked = e.target.checked));
+  $("#af-btn").addEventListener("click", () => autofill(true));
+  $("#chat").addEventListener("change", () => autofill());
+  paintBasic();
+  bindUpload("shots", (imgs) => { state.images = imgs; autofill(); }, 8, state.images);
   view.querySelectorAll("[data-sample]").forEach((b) => b.addEventListener("click", () => {
     const s = samples.find((x) => x.key === b.dataset.sample);
     state.text = s.text; state.account = s.account; state.role = s.role; state.images = []; state.scan = null;
     state.basic = { item: "", price: "", delivery: "超商寄件", condition: "", ...(s.deal || {}) };
+    state.basicSrc = Object.fromEntries(Object.entries(s.deal || {}).filter(([, v]) => v).map(([k]) => [k, "ai"]));
+    state.basicChecked = false; state.extracted = null;
     renderHome();
   }));
   $("#scan-btn").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在看…", async () => {
     if (!state.text.trim() && !state.images.length) throw new Error("請上傳對話截圖，或貼上文字");
     if (!state.basic.item.trim() || !(Number(state.basic.price) > 0)) throw new Error("請填寫品項和金額");
+    if (!state.basicChecked) throw new Error("請先檢查基本資料，確認後勾選「我已檢查過基本資料」");
     const r = await api("/scan", { text: state.text, images: state.images, account: state.account, role: state.role,
       deal: { ...state.basic, price: Number(state.basic.price) } });
     state.scan = r.scan; state.scanMeta = r; state.deal = null;
@@ -235,7 +301,8 @@ function renderScanResult() {
     $("#to-hn").disabled = true;
   }));
   $("#to-escrow").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在整理交易單…", async () => {
-    const r = await api("/extract", { text: state.text, images: state.images });
+    const r = state.extracted && state.extractKey === convKey() ? { deal: state.extracted, ...state.dealMeta }
+      : await api("/extract", { text: state.text, images: state.images });
     const b = state.basic;
     state.deal = { ...r.deal, item: b.item || r.deal.item, price: Number(b.price) || r.deal.price,
       delivery: b.delivery || r.deal.delivery, condition: b.condition || r.deal.condition,
@@ -434,8 +501,10 @@ function concernCard(t, role) {
     <h2>🤔 有疑慮？傳上來</h2>
     <p class="small muted">對方或「客服」傳來的訊息、連結、付款通知、截圖，覺得怪怪的都丟進來。AI 會跟這筆交易的保管帳號比對，銀行人員也看得到；判斷高風險時，期限到了不會自動撥款。</p>
     ${dropField("c-img", "選擇截圖，或拖曳到這裡", "可以一次選多張（最多 8 張）")}
-    <label for="c-text">補充說明或貼上文字（選填）</label>
-    <textarea id="c-text" style="min-height:70px" placeholder="例：有人說保管帳號換了，要我改匯到…"></textarea>
+    <details class="fold">
+      <summary>補充說明或貼上文字（選填）</summary>
+      <textarea id="c-text" aria-label="補充說明或貼上文字" style="min-height:70px" placeholder="例：有人說保管帳號換了，要我改匯到…"></textarea>
+    </details>
     <div class="chips" style="margin:8px 0"><button class="chip" id="c-sample">範例：${role === "seller" ? "要賣家付解凍費" : "假的保管通知"}</button></div>
     <button class="btn block" id="c-btn">✦ AI 幫我看</button>
     <div id="c-out"></div>
@@ -458,7 +527,7 @@ function concernResult(r) {
 function bindConcern(t, role) {
   let imgs = [];
   bindUpload("c-img", (x) => (imgs = x), 8);
-  $("#c-sample").addEventListener("click", () => ($("#c-text").value = CONCERN_SAMPLE[role] || CONCERN_SAMPLE.buyer));
+  $("#c-sample").addEventListener("click", () => { $("#c-text").value = CONCERN_SAMPLE[role] || CONCERN_SAMPLE.buyer; $("#c-text").closest("details").open = true; });
   $("#c-btn").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在看…", async () => {
     const text = $("#c-text").value;
     if (!text.trim() && !imgs.length) throw new Error("請貼上內容或上傳截圖");
