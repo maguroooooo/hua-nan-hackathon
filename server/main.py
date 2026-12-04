@@ -246,6 +246,45 @@ def dispute(tid: str, body: DisputeIn):
     return _summarize(tid)
 
 
+class ProposeIn(BaseModel):
+    kind: str  # full_refund | partial | return
+    amount: int = 0
+    text: str = ""
+
+
+class RespondIn(BaseModel):
+    accept: bool
+
+
+@app.post("/api/trades/{tid}/propose")
+def propose(tid: str, body: ProposeIn):
+    """協商階段：賣家提出處理方式（全額退款、部分退款、退貨後退款）。"""
+    return _flow(tid, lambda t: store.propose(t, body.kind, body.amount, body.text.strip()))
+
+
+@app.post("/api/trades/{tid}/respond")
+def respond(tid: str, body: RespondIn):
+    """協商階段：買家接受或拒絕賣家的提議。"""
+    return _flow(tid, lambda t: store.respond(t, body.accept))
+
+
+@app.post("/api/trades/{tid}/return-received")
+def return_received(tid: str):
+    return _flow(tid, store.return_received)
+
+
+@app.post("/api/trades/{tid}/withdraw")
+def withdraw(tid: str):
+    return _flow(tid, store.withdraw)
+
+
+@app.post("/api/trades/{tid}/escalate")
+def escalate(tid: str, body: RoleIn):
+    """任何一方請協調專員介入；AI 先把爭議整理好給專員。"""
+    _flow(tid, lambda t: store.escalate(t, "賣家" if body.role == "seller" else "買家"))
+    return _summarize(tid)
+
+
 @app.post("/api/trades/{tid}/seller-reply")
 def seller_reply(tid: str, body: TextIn):
     _flow(tid, lambda t: store.seller_reply(t, body.text))
@@ -286,7 +325,7 @@ def pickup(tid: str):
 @app.post("/api/trades/{tid}/simulate-deadline")
 def simulate_deadline(tid: str):
     t = _flow(tid, store.simulate_deadline)
-    if t["status"] == "disputed":  # 寄件單有疑點，轉人工：請 AI 先整理給銀行人員
+    if t["status"] == "disputed" and store.stage(t) == "mediate":  # 寄件單有疑點，轉人工：請 AI 先整理給銀行人員
         return _summarize(tid)
     return t
 

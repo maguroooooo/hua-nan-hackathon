@@ -118,7 +118,17 @@ def _event(t: dict, who: str, text: str) -> None:
 
 def _out(t: dict) -> dict:
     t["status_label"] = STATUS_LABEL[t["status"]]
+    st = t.get("settlement") or {}
+    if st.get("refund") and st.get("release"):
+        t["status_label"] = "部分退款，已結案"
+    elif t["status"] == "disputed":
+        t["status_label"] = {"negotiate": "雙方協商中", "returning": "退貨中"}.get(stage(t), "協調專員處理中")
     return t
+
+
+def stage(t: dict) -> str:
+    """爭議的階段：negotiate 雙方協商 → returning 退貨中 → mediate 協調專員處理。舊資料沒有階段就當成協調中。"""
+    return (t.get("dispute") or {}).get("stage") or "mediate"
 
 
 def _evidence(text: str, images: list[str]) -> dict | None:
@@ -271,7 +281,7 @@ def ship(t: dict, tracking_no: str, carrier: str) -> None:
         _event(t, "賣家", f"已出貨：{carrier or '物流'} {tracking_no}")
     if flags:
         # 交易紀錄雙方都看得到，只寫有疑點；細節（含別筆交易編號）只給買家和銀行看
-        _event(t, "銀行", "寄件單據有疑點，期限到了不會自動撥款，會交給銀行人員確認")
+        _event(t, "銀行", "寄件單據有疑點，期限到了不會自動撥款，會交給協調專員確認")
     if t["delivery"] == "面交":
         _start_confirm(t)  # 面交當下就拿到商品
     else:
@@ -303,13 +313,104 @@ def confirm(t: dict) -> None:
     _event(t, "銀行", f"已撥款 {t['price']:,} 元到賣家帳戶")
 
 
+NEGOTIATE_DAYS = 3  # 雙方先協商幾天，談不攏就交給協調專員
+
+
 def open_dispute(t: dict, reason: str, text: str, images: list[str]) -> None:
     _need(t, "funded", "shipped")
     t["status"] = "disputed"
+    until = (datetime.now() + timedelta(days=NEGOTIATE_DAYS)).strftime("%m/%d")
     t["dispute"] = {"by": "買家", "reason": reason, "buyer_text": text, "seller_text": "", "images": images[:2],
-                    "ai_summary": None, "resolution": None}
+                    "ai_summary": None, "resolution": None, "stage": "negotiate", "negotiate_until": until,
+                    "proposals": []}
     _event(t, "買家", f"提出問題：{reason}。{text}")
-    _event(t, "銀行", "款項暫停撥出，繼續保管，等待人員處理")
+    _event(t, "銀行", f"款項暫停撥出，先由雙方在 App 裡協商；{until} 前沒談成，會交給華南銀行協調專員")
+
+
+def _settle(t: dict, refund: int, why: str) -> None:
+    """雙方談成：照協議退款或撥款（部分退款時兩邊都有）。"""
+    refund = max(0, min(int(refund), t["price"]))
+    release = t["price"] - refund
+    t["settlement"] = {"refund": refund, "release": release, "why": why, "time": _now()}
+    t["status"] = "refunded" if release == 0 else "released"
+    t["dispute"]["resolution"] = "agreed"
+    t["dispute"]["resolved_at"] = _now()
+    _event(t, "系統", f"雙方談成：{why}")
+    if refund:
+        _event(t, "銀行", f"已退款 {refund:,} 元給買家")
+    if release:
+        _event(t, "銀行", f"已撥款 {release:,} 元給賣家")
+
+
+def propose(t: dict, kind: str, amount: int, text: str) -> None:
+    """賣家在協商階段提出處理方式。"""
+    _need(t, "disputed")
+    if stage(t) != "negotiate":
+        raise FlowError("現在不是協商階段")
+    d = t["dispute"]
+    if any(p["status"] == "pending" for p in d.get("proposals", [])):
+        raise FlowError("還有一個提議在等買家回覆")
+    if kind == "full_refund":
+        _event(t, "賣家", "同意全額退款" + (f"：{text}" if text else ""))
+        _settle(t, t["price"], "賣家同意全額退款")
+        return
+    if kind == "partial":
+        amount = int(amount or 0)
+        if not 0 < amount < t["price"]:
+            raise FlowError(f"部分退款的金額要在 1 到 {t['price'] - 1:,} 元之間")
+        label = f"部分退款 {amount:,} 元"
+    elif kind == "return":
+        label = "退貨後全額退款"
+    else:
+        raise FlowError("不認得的提議")
+    d.setdefault("proposals", []).append({"kind": kind, "amount": amount if kind == "partial" else 0,
+                                          "label": label, "text": text, "time": _now(), "status": "pending"})
+    _event(t, "賣家", f"提議：{label}" + (f"。{text}" if text else ""))
+
+
+def respond(t: dict, accept: bool) -> None:
+    """買家回覆賣家最新的提議。"""
+    _need(t, "disputed")
+    d = t["dispute"]
+    p = next((x for x in reversed(d.get("proposals", [])) if x["status"] == "pending"), None)
+    if not p:
+        raise FlowError("沒有等你回覆的提議")
+    p["status"] = "accepted" if accept else "declined"
+    if not accept:
+        _event(t, "買家", f"不接受「{p['label']}」")
+        return
+    _event(t, "買家", f"接受「{p['label']}」")
+    if p["kind"] == "partial":
+        _settle(t, p["amount"], f"部分退款 {p['amount']:,} 元，其餘撥給賣家")
+    else:
+        d["stage"] = "returning"
+        _event(t, "銀行", "雙方同意退貨後退款：買家請把商品寄回，賣家收到後按確認，銀行就全額退款")
+
+
+def return_received(t: dict) -> None:
+    _need(t, "disputed")
+    if stage(t) != "returning":
+        raise FlowError("現在不是退貨階段")
+    _event(t, "賣家", "已收到退貨")
+    _settle(t, t["price"], "賣家收到退貨，全額退款")
+
+
+def withdraw(t: dict) -> None:
+    """買家表示問題解決了：確認收貨，撥款給賣家。"""
+    _need(t, "disputed")
+    if stage(t) == "mediate":
+        raise FlowError("已經交給協調專員處理")
+    _event(t, "買家", "問題已解決，確認收貨")
+    _settle(t, 0, "買家表示問題已解決")
+
+
+def escalate(t: dict, who: str) -> None:
+    _need(t, "disputed")
+    if stage(t) == "mediate":
+        raise FlowError("已經交給協調專員了")
+    t["dispute"]["stage"] = "mediate"
+    _event(t, who, "請華南銀行協調專員介入")
+    _event(t, "銀行", "已交給華南銀行協調專員，專員會看雙方說法與證據處理")
 
 
 def seller_reply(t: dict, text: str) -> None:
@@ -339,6 +440,8 @@ def contact_reply(t: dict, role: str, text: str) -> None:
 
 def resolve(t: dict, outcome: str, note: str, reasons: list[str] | None = None) -> None:
     _need(t, "disputed")
+    if stage(t) != "mediate":
+        raise FlowError("雙方還在協商，還沒交給協調專員")
     reasons = [r for r in (reasons or []) if r.strip()]
     note = note.strip()
     if not reasons and not note:
@@ -346,10 +449,10 @@ def resolve(t: dict, outcome: str, note: str, reasons: list[str] | None = None) 
     why = "；".join(reasons + ([note] if note else []))
     if outcome == "release":
         t["status"] = "released"
-        _event(t, "銀行", f"人員判定撥款給賣家 {t['price']:,} 元。理由：{why}")
+        _event(t, "銀行", f"協調專員判定撥款給賣家 {t['price']:,} 元。理由：{why}")
     else:
         t["status"] = "refunded"
-        _event(t, "銀行", f"人員判定退款給買家 {t['price']:,} 元。理由：{why}")
+        _event(t, "銀行", f"協調專員判定退款給買家 {t['price']:,} 元。理由：{why}")
     t["dispute"]["resolution"] = outcome
     t["dispute"]["resolution_reasons"] = reasons
     t["dispute"]["resolution_note"] = note
@@ -381,7 +484,7 @@ def add_concern(t: dict, role: str, record: dict) -> None:
     level = record.get("risk_level")
     if level == "高" and t["status"] not in ("released", "refunded"):
         t["hold"] = True
-        _event(t, "銀行", f"{by}回報了可疑內容，AI 判斷高風險。這筆交易期限到了不會自動撥款，會交給銀行人員確認")
+        _event(t, "銀行", f"{by}回報了可疑內容，AI 判斷高風險。這筆交易期限到了不會自動撥款，會交給協調專員確認")
     else:
         _event(t, "系統", f"{by}上傳了有疑慮的內容請 AI 檢查（{level}風險）")
 
@@ -398,13 +501,16 @@ def simulate_deadline(t: dict) -> None:
         why = "、".join(x for x, on in (("寄件單據有疑點", (t.get("shipping") or {}).get("suspicious")),
                                          ("有人回報高風險的可疑內容", t.get("hold"))) if on)
         t["status"] = "disputed"
-        t["dispute"] = {"by": "系統", "reason": f"{why}，期限到了沒有自動撥款",
+        t["dispute"] = {"by": "系統", "reason": f"{why}，期限到了沒有自動撥款", "stage": "mediate",
                         "buyer_text": "", "seller_text": "", "images": [], "ai_summary": None, "resolution": None}
         _event(t, "系統", f"收貨確認期限到了，但{why}，不自動撥款")
-        _event(t, "銀行", "款項繼續保管，轉給銀行人員確認")
+        _event(t, "銀行", "款項繼續保管，交給華南銀行協調專員確認")
     elif t["status"] == "shipped":
         t["status"] = "released"
         _event(t, "系統", "收貨確認期限到了，買家沒有提出問題")
         _event(t, "銀行", f"已自動撥款 {t['price']:,} 元給賣家")
+    elif t["status"] == "disputed" and stage(t) == "negotiate":
+        _event(t, "系統", "協商期限到了，雙方還沒談成")
+        escalate(t, "系統")
     else:
         raise FlowError("這個狀態沒有期限可以模擬")
