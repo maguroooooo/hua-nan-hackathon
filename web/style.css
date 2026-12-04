@@ -232,6 +232,8 @@ a.card.brief:hover { box-shadow: 0 8px 28px rgba(200, 22, 29, .14); }
 .badge:not(.high):not(.mid):not(.low):not(.status) { background: #f0f1f3; color: var(--muted); }
 .list-item { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; }
 .list-item:last-child { border-bottom: 0; }
+a.list-item::after { content: "›"; flex: none; margin-left: 2px; font-size: 24px; line-height: 1; color: var(--muted); }
+a.list-item:hover::after { color: var(--brand); }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .stat { background: #fff; border-radius: 18px; padding: 14px; box-shadow: var(--shadow); }
 .stat b { display: block; font-size: 20px; color: var(--brand); }
