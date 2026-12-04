@@ -833,10 +833,7 @@ function renderAction(t, role, link) {
       ${waitHead("付款連結已產生，傳給買家")}
       <p class="small">交易單已確認，銀行已經開好這筆交易的付款頁。把連結傳給買家，買家可以用轉帳、掃碼或超商付款，錢會先進到華南銀行保管。</p>
       <div class="msg" style="margin-top:8px;word-break:break-all">${esc(payLink)}</div>
-      <div class="row" style="margin-top:8px">
-        <button class="btn" style="flex:1" id="copy-pay">複製付款連結</button>
-        <a class="btn ghost" style="flex:1" href="#/pay/${t.id}">預覽付款頁</a>
-      </div>
+      <button class="btn primary block" style="margin-top:10px" id="copy-pay">複製付款連結</button>
       <h3>接下來你要做的事</h3>
       <ol class="clean">
         <li>等交易狀態變成「<b>銀行保管中</b>」，代表錢已經在銀行。<b>不用看買家傳的轉帳截圖</b>，截圖可能是假的。</li>
@@ -1079,7 +1076,14 @@ async function renderPay(id, method = "transfer") {
   }
   const body = {
     transfer: `
-      <p class="small">用任何銀行的 ATM、網銀或 App 轉帳都可以。這個帳號只用在這筆交易，金額要剛好 $${money(t.price)}。</p>
+      <h3 style="margin-top:4px">用華南銀行帳戶直接付款</h3>
+      <label for="pay-from">轉出帳戶</label>
+      <div class="select-wrap"><select id="pay-from">${state.hn.accounts.map((a, i) =>
+        `<option value="${i}" ${a.default ? "selected" : ""}>${esc(a.label)}　${esc(a.account)}</option>`).join("")}</select></div>
+      <button class="btn primary block" id="hn-pay">付款 $${money(t.price)}</button>
+      <p class="small muted" style="margin-top:6px">示範：已在華南銀行 App 登入。實際付款時會走 App 的安全驗證（例如臉部辨識）。</p>
+      <div class="or"><span>或用其他銀行轉帳</span></div>
+      <p class="small">用任何銀行的 ATM、網銀或 App 轉帳到下面的帳號。這個帳號只用在這筆交易，金額要剛好 $${money(t.price)}。</p>
       <div class="vacct" style="margin-top:10px">
         <small>華南銀行 價金保管帳戶（模擬）</small>
         <div class="num">${esc(t.virtual_account)}</div>
@@ -1110,6 +1114,11 @@ async function renderPay(id, method = "transfer") {
     <div class="card demo"><h2>Demo 用</h2><button class="btn ghost small" id="pay-done">模擬：付款完成</button></div>`;
   $("#pay-method").addEventListener("click", (e) => { if (e.target.dataset.m) renderPay(id, e.target.dataset.m); });
   $("#copy-acct")?.addEventListener("click", () => navigator.clipboard.writeText(t.virtual_account.replace(/\D/g, "")).then(() => toast("已複製帳號")).catch(() => toast("請手動抄寫帳號")));
+  $("#hn-pay")?.addEventListener("click", (e) => busy(e.currentTarget, "付款中…", async () => {
+    await api(`/trades/${t.id}/pay`, {});
+    toast("付款完成，錢已在華南銀行保管");
+    renderPay(id);
+  }));
   $("#pay-done").addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
     await api(`/trades/${t.id}/pay`, {});
     toast("付款完成，錢已在華南銀行保管");

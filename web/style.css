@@ -88,6 +88,8 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--brand); bor
 .seg button:focus { outline: none; }
 .seg button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .select-wrap { position: relative; }
+.or { display: flex; align-items: center; gap: 10px; margin: 22px 0 10px; color: var(--muted); font-size: 13px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .select-wrap select { appearance: none; -webkit-appearance: none; padding: 14px 44px 14px 18px; border: 1.5px solid var(--line); border-radius: 18px; background: #fff; font-size: 15px; cursor: pointer; }
 .select-wrap::after { content: "▾"; position: absolute; right: 18px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--ink); pointer-events: none; }
 .acct-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
