@@ -301,8 +301,8 @@ function renderScanResult() {
     <div class="card">
       <h2>接下來怎麼辦？</h2>
       <div class="seg" id="paid">
-        <button data-paid="0" class="on">還沒付錢</button>
-        <button data-paid="1">已經匯款了</button>
+        <button data-paid="0" class="on">${state.role === "seller" ? "還沒照對方說的做" : "還沒付錢"}</button>
+        <button data-paid="1">${state.role === "seller" ? "已經轉帳或操作網銀" : "已經匯款了"}</button>
       </div>
       <div id="help-steps"></div>
       <button class="btn block" id="to-hn" style="margin-top:10px">🏦 交給華南銀行防詐專員</button>
@@ -316,7 +316,7 @@ function renderScanResult() {
     </div>`;
   let paid = false;
   const showSteps = () => {
-    $("#help-steps").innerHTML = helpSteps(paid);
+    $("#help-steps").innerHTML = helpSteps(paid, state.role);
     $("#escrow-card").style.display = paid ? "none" : "";
     $("#paid").querySelectorAll("button").forEach((b) => b.classList.toggle("on", (b.dataset.paid === "1") === paid));
   };
@@ -326,7 +326,7 @@ function renderScanResult() {
     const c = await api("/cases", { paid, risk_level: s.risk_level, content_type: s.content_type || "", summary: s.summary,
       scam_patterns: s.scam_patterns, text: state.text });
     $("#case-out").innerHTML = `<div class="alert-box ok" style="margin-top:10px">已轉給華南銀行防詐專員，案件編號 <b>${esc(c.id)}</b>。
-      ${paid ? "已匯款的案件會優先處理，但<b>請先打 165 報案</b>，警察通報後銀行才能暫停對方帳戶。" : "專員回覆會出現在「我的交易」。"}</div>`;
+      ${paid ? "這類案件會優先處理，但<b>請先打 165 報案</b>，警察通報後銀行才能暫停對方帳戶。" : "專員回覆會出現在「我的交易」。"}</div>`;
     $("#to-hn").disabled = true;
   }));
   $("#to-escrow").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在整理交易單…", async () => {
@@ -342,9 +342,23 @@ function renderScanResult() {
 }
 
 // 後續怎麼處理：轉介公開的專線（165、1950）和華南銀行防詐專員（模擬）
-function helpSteps(paid) {
+function helpSteps(paid, role = "buyer") {
+  const call165 = `<b>立刻打 <a href="tel:165">165 反詐騙專線</a></b>，或到 <a href="https://165.npa.gov.tw" target="_blank" rel="noopener">165 全民防騙網</a> 報案。警察通報後，銀行會把對方帳戶列為警示帳戶、暫停交易。`;
+  if (role === "seller") {
+    const s = paid ? [
+      call165,
+      "馬上聯絡你的銀行，說明遭到詐騙的情況。如果給過網銀密碼或驗證碼，請銀行協助暫停網銀、改密碼。",
+      "保留對話截圖、轉帳紀錄、對方傳的連結和帳號，不要刪掉對話。",
+    ] : [
+      "不要點對方傳的連結，也不要加對方給的 LINE「客服」。",
+      "賣貨便不需要「簽署金流」或「實名認證」，真的客服也不會要你去 ATM 或網銀操作。",
+      "請買家改用價金保管：買家先把錢付到華南銀行，你看到「銀行保管中」再出貨。",
+      `還是不確定，可以打 <a href="tel:165">165 反詐騙專線</a> 問，或交給華南銀行防詐專員看。`,
+    ];
+    return `<ol class="clean" style="margin-top:10px">${s.map((x) => `<li>${x}</li>`).join("")}</ol>`;
+  }
   const steps = paid ? [
-    `<b>立刻打 <a href="tel:165">165 反詐騙專線</a></b>，或到 <a href="https://165.npa.gov.tw" target="_blank" rel="noopener">165 全民防騙網</a> 報案。警察通報後，銀行會把對方帳戶列為警示帳戶、暫停交易。`,
+    call165,
     "聯絡你匯款的銀行，說明遭到詐騙的情況，請銀行協助。",
     "保留對話截圖、匯款紀錄、對方的帳號和個人頁面，不要刪掉對話。",
     `如果不是詐騙，而是商品跟描述不符、不退貨：賣家是經常在賣的商家，可以打 <a href="tel:1950">1950 消費者服務專線</a>；個人賣家可以到公所調解委員會免費調解。`,
