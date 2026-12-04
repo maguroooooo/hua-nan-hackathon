@@ -856,8 +856,11 @@ function renderAction(t, role, link) {
         <label>物流業者</label><input id="carrier" placeholder="例：黑貓宅急便">
         <label>寄件編號</label><input id="tracking" placeholder="例：9071-2345-6789">`}
       <button class="btn primary block" id="ship">${meetup ? "已面交" : "送出出貨資料"}</button>
-    </div>`;
-    bindUpload("receipt", async (imgs) => {
+    </div>
+    ${meetup ? "" : `<div class="card demo"><h2>Demo 用</h2>
+      <button class="btn ghost small" id="demo-slip">模擬：上傳示範寄件單</button>
+      <p class="small muted" style="margin-top:6px">帶入 docs/demo-images/05_寄件單.png，讓 AI 讀出寄件編號。</p></div>`}`;
+    const readSlip = async (imgs) => {
       if (!imgs.length) return;
       $("#receipt-out").innerHTML = `<p class="small"><span class="loading"></span> AI 正在讀寄件單…</p>`;
       try {
@@ -868,7 +871,15 @@ function renderAction(t, role, link) {
           ${r.receipt.suspicious ? `<div class="alert-box warn">這張單據有些地方需要確認。送出後會由銀行人員再確認，撥款可能會比較慢。</div>` : ""}
           <div style="margin-top:4px">${aiTag(r)}</div>`;
       } catch (err) { $("#receipt-out").innerHTML = `<p class="small" style="color:var(--high)">${esc(err.message)}</p>`; }
-    }, 1);
+    };
+    bindUpload("receipt", readSlip, 1);
+    $("#demo-slip")?.addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
+      const blob = await fetch(`/demo-images/${encodeURIComponent("05_寄件單.png")}`).then((r) => { if (!r.ok) throw new Error("找不到示範寄件單"); return r.blob(); });
+      const imgs = await readImages([new File([blob], "05_寄件單.png", { type: blob.type || "image/png" })], 1);
+      $("#receipt-thumbs").innerHTML = thumbs(imgs);
+      await readSlip(imgs);
+      $("#receipt-out").scrollIntoView({ behavior: "smooth", block: "center" });
+    }));
     $("#ship").addEventListener("click", (e) => busy(e.currentTarget, "送出中…", async () => {
       await api(`/trades/${t.id}/ship`, { tracking_no: $("#tracking")?.value || "", carrier: $("#carrier")?.value || "" });
       reload(t, role);

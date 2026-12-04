@@ -397,6 +397,8 @@ def ask(tid: str, body: AskIn):
 
 WEB = ROOT / "web"
 app.mount("/static", StaticFiles(directory=WEB), name="static")
+# Demo 用的示範圖片（全部虛構），讓 Demo 按鈕可以直接帶入
+app.mount("/demo-images", StaticFiles(directory=ROOT / "docs" / "demo-images"), name="demo-images")
 
 
 @app.get("/")
