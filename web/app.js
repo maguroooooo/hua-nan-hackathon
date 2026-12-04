@@ -779,7 +779,7 @@ function renderAction(t, role, link) {
     box.innerHTML = `<div class="card">
       ${waitHead("等賣家同意用保管交易")}
       <p class="small">把交易連結傳給賣家。AI 可以幫你寫一段不會讓對方覺得被懷疑的邀請訊息。</p>
-      <button class="btn block" id="invite">✦ AI 幫我寫邀請訊息</button>
+      <button class="btn primary block" id="invite">✦ AI 幫我寫邀請訊息</button>
       <div id="invite-out"></div></div>`;
     $("#invite").addEventListener("click", (e) => busy(e.currentTarget, "AI 正在寫…", async () => {
       const r = await api(`/trades/${t.id}/invite`, { role: "buyer" });
