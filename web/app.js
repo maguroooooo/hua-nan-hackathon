@@ -278,25 +278,11 @@ function renderCheck() {
 function renderScanResult() {
   const s = state.scan, m = state.scanMeta, lc = levelClass(s.risk_level);
   const acct = m.account_check;
-  $("#result").innerHTML = `
-    <div class="risk ${lc}">
-      <div class="row"><span class="small">風險等級${s.content_type ? "｜AI 判斷這是：" + esc(s.content_type) : ""}</span><span class="spacer"></span>${aiTag(m)}</div>
-      <div class="level">${esc(s.risk_level)}風險</div>
-      <div class="meter"><i style="width:${Math.max(4, s.risk_score)}%"></i></div>
-      <p><b>${esc(s.summary)}</b></p>
-      ${acct?.checked ? `<div class="alert-box ${acct.alert ? "bad" : "ok"}">🏦 銀行警示帳戶比對：${esc(acct.message)}</div>` : ""}
-    </div>
-    ${s.info_mismatch?.length ? `<div class="card"><h2>⚠️ 你填的資料和對話對不上</h2><ul class="clean">${s.info_mismatch.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-      <p class="small muted">請先跟對方確認，或回上面修改資料再檢查一次。</p></div>` : ""}
-    ${s.scam_patterns.length ? `<div class="card"><h2>符合的詐騙手法</h2><div class="chips">${s.scam_patterns.map((p) => `<span class="chip high">${esc(p)}</span>`).join("")}</div></div>` : ""}
-    ${s.flagged.length ? `<div class="card"><h2>有問題的句子</h2>${s.flagged.map((f) => `<div class="quote"><b>「${esc(f.quote)}」</b><span>${esc(f.reason)}</span></div>`).join("")}</div>` : ""}
-    ${s.link_warnings.length ? `<div class="card"><h2>⚠️ 連結檢查</h2><ul class="clean">${s.link_warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
-    <div class="card">
-      <h2>價格</h2><p>${esc(s.price_note)}</p>
-      <h3>建議你這樣做</h3><ul class="clean">${s.advice.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
-    </div>
-    <div class="card">
-      <h2>接下來怎麼辦？</h2>
+  const low = s.risk_level === "低";
+  const fast = low && !(s.info_mismatch || []).length;
+  const seller = state.role === "seller";
+  const nextCard = `
+    ${low ? `<details class="card next-fold"><summary><h2>還是有疑慮？</h2></summary>` : `<div class="card"><h2>接下來怎麼辦？</h2>`}
       <div class="seg" id="paid">
         <button data-paid="0">還沒交易</button>
         <button data-paid="1">已交易／交易中</button>
@@ -307,12 +293,33 @@ function renderScanResult() {
         <p class="small muted" style="margin-top:6px">專員會看 AI 的檢查結果，在「我的交易」回覆你。銀行不會在 LINE、電話裡跟你要密碼或驗證碼。</p>
       </div>
       <div id="case-out"></div>
-    </div>
+    ${low ? "</details>" : "</div>"}
+  `;
+  const escrowCard = `
     <div class="card" id="escrow-card" style="background:var(--brand-soft)">
-      <h2>改用「匯款到銀行保管，收到貨才撥款」</h2>
+      <h2>${fast ? (seller ? "沒有看到明顯問題，可以直接產生付款連結" : "沒有看到明顯問題，直接建立保管交易") : "改用「匯款到銀行保管，收到貨才撥款」"}</h2>
       <p class="small">一樣用轉帳付款，但錢先放在華南銀行，${state.role === "buyer" ? "你收到貨確認沒問題才會撥給賣家。" : "買家付款後你就能確認錢已經進來，再出貨。"}</p>
-      <button class="btn primary block" id="to-escrow">建立保管交易 →</button>
+      <button class="btn primary block" id="to-escrow">${fast && seller ? "產生付款連結 →" : "建立保管交易 →"}</button>
     </div>`;
+  $("#result").innerHTML = `
+    <div class="risk ${lc}">
+      <div class="row"><span class="small">風險等級${s.content_type ? "｜AI 判斷這是：" + esc(s.content_type) : ""}</span><span class="spacer"></span>${aiTag(m)}</div>
+      <div class="level">${esc(s.risk_level)}風險</div>
+      <div class="meter"><i style="width:${Math.max(4, s.risk_score)}%"></i></div>
+      <p><b>${esc(s.summary)}</b></p>
+      ${acct?.checked ? `<div class="alert-box ${acct.alert ? "bad" : "ok"}">🏦 銀行警示帳戶比對：${esc(acct.message)}</div>` : ""}
+    </div>
+    ${fast ? escrowCard : ""}
+    ${s.info_mismatch?.length ? `<div class="card"><h2>⚠️ 你填的資料和對話對不上</h2><ul class="clean">${s.info_mismatch.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      <p class="small muted">請先跟對方確認，或回上面修改資料再檢查一次。</p></div>` : ""}
+    ${s.scam_patterns.length ? `<div class="card"><h2>符合的詐騙手法</h2><div class="chips">${s.scam_patterns.map((p) => `<span class="chip high">${esc(p)}</span>`).join("")}</div></div>` : ""}
+    ${s.flagged.length ? `<div class="card"><h2>有問題的句子</h2>${s.flagged.map((f) => `<div class="quote"><b>「${esc(f.quote)}」</b><span>${esc(f.reason)}</span></div>`).join("")}</div>` : ""}
+    ${s.link_warnings.length ? `<div class="card"><h2>⚠️ 連結檢查</h2><ul class="clean">${s.link_warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
+    <div class="card">
+      <h2>價格</h2><p>${esc(s.price_note)}</p>
+      <h3>建議你這樣做</h3><ul class="clean">${s.advice.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
+    </div>
+    ${fast ? nextCard : low ? escrowCard + nextCard : nextCard + escrowCard}`;
   let paid = false;  // 預設「還沒交易」
   const showSteps = () => {
     $("#help-steps").innerHTML = helpSteps(paid, state.role);
@@ -424,7 +431,12 @@ function renderNew() {
         ${idv ? "<li>風險較高：賣家要先完成<b>身分驗證</b>才能開始交易</li>" : ""}
         <li>收款帳戶會先比對銀行警示帳戶名單</li>
       </ul>
-      <button class="btn primary block" id="create">建立保管交易</button>
+      ${state.role === "seller" ? `
+        <label for="f-payout">你的收款帳戶（銀行代號-帳號）</label>
+        <input id="f-payout" inputmode="numeric" placeholder="例：008-123456789012">
+        ${idv ? `<label class="check"><input type="checkbox" id="f-idv"> 我已完成身分驗證（Demo 模擬）</label>` : ""}
+        <p class="small muted" style="margin-top:6px">收款帳戶會先比對銀行警示帳戶名單。建立後就會產生付款連結，傳給買家就能付款。</p>` : ""}
+      <button class="btn primary block" id="create">${state.role === "seller" ? "建立交易，產生付款連結" : "建立保管交易"}</button>
     </div>`;
   bindUpload("listing", (imgs) => (state.listingImages = imgs), 2, state.listingImages);
   $("#create").addEventListener("click", (e) => busy(e.currentTarget, "建立中…", async () => {
@@ -434,8 +446,17 @@ function renderNew() {
       condition: $("#f-cond").value.trim(), notes: $("#f-notes").value.trim(),
     };
     if (!deal.item || deal.price <= 0) throw new Error("請填寫品項和金額");
+    const payout = $("#f-payout")?.value.trim() || "";
+    if (state.role === "seller" && !payout) throw new Error("請填寫你的收款帳戶");
     const t = await api("/trades", { deal, scan: state.scan, listing_images: state.listingImages,
       chat_text: state.text, chat_images: state.images });
+    if (state.role === "seller") {
+      try {
+        await api(`/trades/${t.id}/accept`, { payout_account: payout, id_verified: !!$("#f-idv")?.checked });
+      } catch (err) {
+        toast(err.message);  // 例如收款帳戶在警示名單上：停在交易頁讓賣家處理
+      }
+    }
     location.hash = `#/t/${t.id}?as=${state.role}`;
   }));
 }
@@ -649,7 +670,7 @@ function renderAction(t, role, link) {
     const payLink = `${location.origin}/#/pay/${t.id}`;
     box.innerHTML = `<div class="card">
       <h2>付款連結已產生，傳給買家</h2>
-      <p class="small">雙方都同意了交易單，銀行已經開好付款頁。把連結傳給買家，買家可以用轉帳、掃碼或超商付款，錢會先進到華南銀行保管。</p>
+      <p class="small">交易單已確認，銀行已經開好這筆交易的付款頁。把連結傳給買家，買家可以用轉帳、掃碼或超商付款，錢會先進到華南銀行保管。</p>
       <div class="msg" style="margin-top:8px;word-break:break-all">${esc(payLink)}</div>
       <div class="row" style="margin-top:8px">
         <button class="btn" style="flex:1" id="copy-pay">複製付款連結</button>

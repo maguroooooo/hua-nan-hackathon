@@ -79,6 +79,14 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--brand); bor
   background: #fff; color: var(--brand); text-decoration: none;
 }
 .btn.primary { background: var(--brand); color: #fff; box-shadow: 0 4px 12px rgba(200, 22, 29, .22); }
+.next-fold summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; }
+.next-fold summary::-webkit-details-marker { display: none; }
+.next-fold summary h2 { margin: 0; }
+.next-fold summary::after { content: "展開 ◂"; flex: none; font-size: 13px; font-weight: 700; color: var(--brand); }
+.next-fold[open] summary::after { content: "收起 ▾"; }
+.next-fold[open] summary { margin-bottom: 10px; }
+.seg button:focus { outline: none; }
+.seg button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .btn.soft { background: var(--brand-soft); border-color: var(--brand-soft); color: var(--brand); }
 .linklike { border: 0; background: none; padding: 0; font: inherit; color: var(--brand); text-decoration: underline; cursor: pointer; }
 .btn.danger { background: var(--high-soft); border-color: var(--high-soft); color: var(--high); }
