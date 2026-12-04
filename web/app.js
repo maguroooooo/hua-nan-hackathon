@@ -254,10 +254,7 @@ function renderCheck() {
     <div class="card">${flowSteps(1, "看 AI 檢查結果，決定下一步")}</div>
     <div class="row" style="margin:4px 0 8px"><a href="#/" class="btn small">← 回上一步</a></div>
     <h1>AI 檢查結果</h1>
-    <div class="cols">
-      <div class="col-main"><div id="result"></div></div>
-      <div class="col-side">
-        <div class="card">
+    <div class="card">
           <h2>你送出的資料</h2>
           <table class="kv">
             <tr><th>品項</th><td>${esc(b.item)}</td></tr>
@@ -268,10 +265,8 @@ function renderCheck() {
             <tr><th>對話</th><td>${esc(conv)}</td></tr>
           </table>
           ${thumbs(state.images)}
-        </div>
-        ${trustCard()}
-      </div>
-    </div>`;
+    </div>
+    <div id="result"></div>`;
   renderScanResult();
 }
 
@@ -308,22 +303,24 @@ function renderScanResult() {
       <div class="meter"><i style="width:${Math.max(4, s.risk_score)}%"></i></div>
       <p><b>${esc(s.summary)}</b></p>
       ${acct?.checked ? `<div class="alert-box ${acct.alert ? "bad" : "ok"}">🏦 銀行警示帳戶比對：${esc(acct.message)}</div>` : ""}
+      ${fast ? `<button class="btn primary block" id="to-escrow">${seller ? "產生付款連結 →" : "建立保管交易 →"}</button>
+        <p class="small" style="margin-top:8px">錢先放在華南銀行，${seller ? "買家付款後你就能確認錢已經進來，再出貨。" : "你收到貨確認沒問題才會撥給賣家。"}</p>` : ""}
     </div>
-    ${fast ? escrowCard : ""}
     ${s.info_mismatch?.length ? `<div class="card"><h2>⚠️ 你填的資料和對話對不上</h2><ul class="clean">${s.info_mismatch.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
       <p class="small muted">請先跟對方確認，或回上面修改資料再檢查一次。</p></div>` : ""}
     ${s.scam_patterns.length ? `<div class="card"><h2>符合的詐騙手法</h2><div class="chips">${s.scam_patterns.map((p) => `<span class="chip high">${esc(p)}</span>`).join("")}</div></div>` : ""}
     ${s.flagged.length ? `<div class="card"><h2>有問題的句子</h2>${s.flagged.map((f) => `<div class="quote"><b>「${esc(f.quote)}」</b><span>${esc(f.reason)}</span></div>`).join("")}</div>` : ""}
     ${s.link_warnings.length ? `<div class="card"><h2>⚠️ 連結檢查</h2><ul class="clean">${s.link_warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
-    <div class="card">
+    ${fast ? "" : `<div class="card">
       <h2>價格</h2><p>${esc(s.price_note)}</p>
       <h3>建議你這樣做</h3><ul class="clean">${s.advice.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
-    </div>
+    </div>`}
     ${fast ? nextCard : low ? escrowCard + nextCard : nextCard + escrowCard}`;
   let paid = false;  // 預設「還沒交易」
   const showSteps = () => {
     $("#help-steps").innerHTML = helpSteps(paid, state.role);
-    $("#escrow-card").style.display = paid ? "none" : "";
+    const ec = $("#escrow-card");
+    if (ec) ec.style.display = paid ? "none" : "";
     $("#hn-box").style.display = paid ? "" : "none";
     $("#paid").querySelectorAll("button").forEach((b) => b.classList.toggle("on", (b.dataset.paid === "1") === paid));
     // 還沒交易：專員只是「不確定時」的選項，用文字連結
