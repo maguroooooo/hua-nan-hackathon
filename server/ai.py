@@ -168,6 +168,7 @@ def extract_deal(text: str, images: list[str]) -> tuple[dict, dict]:
 你的任務：從買賣雙方的對話整理出一張交易單。對話通常是截圖，以圖片為主要依據，文字是補充。
 - 價格以雙方最後同意的金額為準。
 - 對話中自稱「我」的一方視為使用者；若看得出誰是賣家、誰是買家就填暱稱。
+- 「account」是對方要求匯款的帳號：逐字抄寫銀行代號和帳號，有任何一碼看不清楚就填空字串，絕對不要猜或補數字。
 - 「missing」列出建立交易前還需要雙方確認的事項（例如寄送方式、商品狀況），沒有就空陣列。"""
     content: list[dict] = _image_blocks(images)
     content.append({"type": "text", "text": f"<對話內容>\n{text or '（使用者只提供截圖）'}\n</對話內容>"})

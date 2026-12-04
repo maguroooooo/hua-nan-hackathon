@@ -31,6 +31,7 @@ class Deal(BaseModel):
     buyer_name: str = Field(description="買家暱稱，不知道填空字串")
     condition: str = Field(description="雙方提到的商品狀況，例如幾成新、有無瑕疵、配件")
     notes: str = Field(description="其他約定，例如面交時間地點、寄送日期")
+    account: str = Field(description="對方要求匯款的帳號，含銀行代號，照截圖或對話原樣抄寫；看不清楚或沒有就填空字串，不要猜數字")
     missing: list[str] = Field(description="建立交易前還缺的重要資訊")
 
 

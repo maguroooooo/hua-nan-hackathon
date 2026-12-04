@@ -6,7 +6,7 @@ const money = (n) => Number(n || 0).toLocaleString("zh-TW");
 const levelClass = (l) => ({ 高: "high", 中: "mid", 低: "low" }[l] || "mid");
 
 // 首頁的輸入與結果，切換頁面後回來還在
-const state = { role: "buyer", text: "", account: "", images: [], basic: { item: "", price: "", delivery: "超商寄件", condition: "" }, basicSrc: {}, basicChecked: false, extracted: null, extractKey: "", scan: null, scanMeta: null, deal: null, dealMeta: null, listingImages: [] };
+const state = { role: "buyer", text: "", account: "", images: [], basic: { item: "", price: "", delivery: "超商寄件", condition: "", account: "" }, basicSrc: {}, basicChecked: false, extracted: null, extractKey: "", scan: null, scanMeta: null, deal: null, dealMeta: null, listingImages: [] };
 
 async function api(path, body) {
   const res = await fetch("/api" + path, body === undefined ? {} : {
@@ -144,6 +144,7 @@ async function autofill(force = false) {
       price: d.price > 0 ? String(d.price) : "",
       delivery: ["超商寄件", "宅配/郵寄", "面交"].includes(d.delivery) ? d.delivery : "",
       condition: d.condition || "",
+      account: d.account || "",
     };
     let n = 0;
     for (const [k, v] of Object.entries(vals)) {
@@ -197,9 +198,9 @@ async function renderHome() {
       </div>
       <label for="b-cond">商品狀況（選填）</label>
       <input id="b-cond" data-basic="condition" placeholder="例：九成新，盒裝配件都在" value="${esc(state.basic.condition)}">
+      <label for="acct">對方的帳號（選填）</label>
+      <input id="acct" data-basic="account" inputmode="numeric" placeholder="AI 會從對話找出來，例：822-0123456789012" value="${esc(state.basic.account || "")}">
       <label class="check"><input type="checkbox" id="b-check" ${state.basicChecked ? "checked" : ""}> 我已檢查過基本資料，內容正確</label>
-      <label for="acct">對方要你匯款的帳號（選填）</label>
-      <input id="acct" inputmode="numeric" placeholder="例：822-0123456789012" value="${esc(state.account)}">
       <button class="btn primary block" id="scan-btn">✦ 下一步：AI 檢查</button>
       <p class="small muted" style="margin-top:6px">AI 會檢查有沒有詐騙手法，也會比對你填的資料和對話是否一致。</p>
       ${samples.length ? `<p class="small muted" style="margin-top:12px">沒有對話？試試範例：</p>
@@ -217,7 +218,6 @@ async function renderHome() {
     $("#role").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.role === r));
   });
   $("#chat").addEventListener("input", (e) => (state.text = e.target.value));
-  $("#acct").addEventListener("input", (e) => (state.account = e.target.value));
   view.querySelectorAll("[data-basic]").forEach((el) => el.addEventListener("input", () => {
     state.basic[el.dataset.basic] = el.value;
     state.basicSrc[el.dataset.basic] = "user";
@@ -230,9 +230,10 @@ async function renderHome() {
   bindUpload("shots", (imgs) => { state.images = imgs; autofill(); }, 8, state.images);
   view.querySelectorAll("[data-sample]").forEach((b) => b.addEventListener("click", () => {
     const s = samples.find((x) => x.key === b.dataset.sample);
-    state.text = s.text; state.account = s.account; state.role = s.role; state.images = []; state.scan = null;
-    state.basic = { item: "", price: "", delivery: "超商寄件", condition: "", ...(s.deal || {}) };
-    state.basicSrc = Object.fromEntries(Object.entries(s.deal || {}).filter(([, v]) => v).map(([k]) => [k, "ai"]));
+    state.text = s.text; state.role = s.role; state.images = []; state.scan = null;
+    const sd = { ...(s.deal || {}), account: s.account || "" };
+    state.basic = { item: "", price: "", delivery: "超商寄件", condition: "", ...sd };
+    state.basicSrc = Object.fromEntries(Object.entries(sd).filter(([, v]) => v).map(([k]) => [k, "ai"]));
     state.basicChecked = false; state.extracted = null;
     renderHome();
   }));
@@ -240,7 +241,7 @@ async function renderHome() {
     if (!state.text.trim() && !state.images.length) throw new Error("請上傳對話截圖，或貼上文字");
     if (!state.basic.item.trim() || !(Number(state.basic.price) > 0)) throw new Error("請填寫品項和金額");
     if (!state.basicChecked) throw new Error("請先檢查基本資料，確認後勾選「我已檢查過基本資料」");
-    const r = await api("/scan", { text: state.text, images: state.images, account: state.account, role: state.role,
+    const r = await api("/scan", { text: state.text, images: state.images, account: state.basic.account || "", role: state.role,
       deal: { ...state.basic, price: Number(state.basic.price) } });
     state.scan = r.scan; state.scanMeta = r; state.deal = null;
     renderHome();

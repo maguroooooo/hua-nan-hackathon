@@ -134,8 +134,9 @@ def extract_deal(text: str) -> Deal:
         missing.append("成交金額")
     if delivery == "未提到":
         missing.append("寄送方式")
+    acct = re.search(r"(?<![\d])(\d{3})[-\s]?(\d{10,16})(?!\d)", text)
     return Deal(item=item, price=price, delivery=delivery, seller_name="", buyer_name="",
-                condition="", notes="", missing=missing)
+                condition="", notes="", account=f"{acct.group(1)}-{acct.group(2)}" if acct else "", missing=missing)
 
 
 def draft_invite(trade: dict, role: str) -> InviteMessage:
