@@ -301,8 +301,8 @@ function renderScanResult() {
     <div class="card">
       <h2>接下來怎麼辦？</h2>
       <div class="seg" id="paid">
-        <button data-paid="0" class="on">${state.role === "seller" ? "還沒照對方說的做" : "還沒付錢"}</button>
-        <button data-paid="1">${state.role === "seller" ? "已經轉帳或操作網銀" : "已經匯款了"}</button>
+        <button data-paid="0">還沒交易</button>
+        <button data-paid="1">已交易／交易中</button>
       </div>
       <div id="help-steps"></div>
       <button class="btn block" id="to-hn" style="margin-top:10px">🏦 交給華南銀行防詐專員</button>
@@ -314,16 +314,16 @@ function renderScanResult() {
       <p class="small">一樣用轉帳付款，但錢先放在華南銀行，${state.role === "buyer" ? "你收到貨確認沒問題才會撥給賣家。" : "買家付款後你就能確認錢已經進來，再出貨。"}</p>
       <button class="btn primary block" id="to-escrow">建立保管交易 →</button>
     </div>`;
-  let paid = false;
+  let paid = null;  // 還沒選：不展開步驟
   const showSteps = () => {
-    $("#help-steps").innerHTML = helpSteps(paid, state.role);
+    $("#help-steps").innerHTML = paid === null ? `<p class="small muted" style="margin-top:8px">選一個，看接下來該怎麼做。</p>` : helpSteps(paid, state.role);
     $("#escrow-card").style.display = paid ? "none" : "";
-    $("#paid").querySelectorAll("button").forEach((b) => b.classList.toggle("on", (b.dataset.paid === "1") === paid));
+    $("#paid").querySelectorAll("button").forEach((b) => b.classList.toggle("on", paid !== null && (b.dataset.paid === "1") === paid));
   };
   $("#paid").addEventListener("click", (e) => { if (e.target.dataset.paid) { paid = e.target.dataset.paid === "1"; showSteps(); } });
   showSteps();
   $("#to-hn").addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
-    const c = await api("/cases", { paid, risk_level: s.risk_level, content_type: s.content_type || "", summary: s.summary,
+    const c = await api("/cases", { paid: !!paid, risk_level: s.risk_level, content_type: s.content_type || "", summary: s.summary,
       scam_patterns: s.scam_patterns, text: state.text });
     $("#case-out").innerHTML = `<div class="alert-box ok" style="margin-top:10px">已轉給華南銀行防詐專員，案件編號 <b>${esc(c.id)}</b>。
       ${paid ? "這類案件會優先處理，但<b>請先打 165 報案</b>，警察通報後銀行才能暫停對方帳戶。" : "專員回覆會出現在「我的交易」。"}</div>`;
@@ -902,7 +902,7 @@ async function renderOps(openId) {
     ${!cases.length && !disputes.length ? `<div class="card center"><p class="muted">目前沒有待處理的爭議或防詐諮詢</p></div>` : ""}
     ${cases.length ? `<div class="card"><h2>防詐諮詢案件（${cases.length}）</h2>${cases.map((c) => `
       <div class="list-item" style="display:block">
-        <div class="row">${c.paid ? `<span class="badge high">已匯款・急件</span>` : ""}<span class="badge ${levelClass(c.risk_level)}">${esc(c.risk_level)}</span><b>${esc(c.id)}</b><span class="spacer"></span><span class="small muted">${esc(c.time)}</span></div>
+        <div class="row">${c.paid ? `<span class="badge high">已交易・急件</span>` : ""}<span class="badge ${levelClass(c.risk_level)}">${esc(c.risk_level)}</span><b>${esc(c.id)}</b><span class="spacer"></span><span class="small muted">${esc(c.time)}</span></div>
         <div class="small" style="margin-top:4px">${esc(c.content_type)}｜AI：${esc(c.summary)}</div>
         ${c.scam_patterns.length ? `<div class="chips" style="margin:6px 0">${c.scam_patterns.map((p) => `<span class="chip high">${esc(p)}</span>`).join("")}</div>` : ""}
         ${c.text ? `<div class="msg small">${esc(c.text)}</div>` : ""}
