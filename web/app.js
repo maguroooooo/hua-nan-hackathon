@@ -650,6 +650,7 @@ function concernCard(t, role) {
   return `<div class="card ai-card chatbox">
     <h2>✦ 交易小幫手</h2>
     <div class="chat-log" id="chat-log"></div>
+    <p class="quick-title">常見問題</p>
     <div class="chips chat-quick">${["錢現在在哪裡？", "什麼時候會撥款？", "對方一直沒出貨怎麼辦？"].map((q) => `<button class="chip" data-q="${q}">${q}</button>`).join("")}
       <button class="chip" id="c-sample">範例：${role === "seller" ? "要賣家付解凍費" : "假的保管通知"}</button></div>
     <div id="chat-img-thumbs"></div>
