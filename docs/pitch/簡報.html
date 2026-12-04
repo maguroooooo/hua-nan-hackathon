@@ -6,7 +6,7 @@
 <style>
 html,body{margin:0;background:#E8ECE7}x-shape{display:block}h1,p{margin:0}
 section{width:1920px;height:1080px;overflow:hidden;transform-origin:0 0}
-@media print{@page{size:1920px 1080px;margin:0}section{transform:none!important}}
+@media print{@page{size:1920px 1080px;margin:0}section{transform:none!important}*{animation:none!important;box-shadow:none!important}}
 :root {
   --bg: #F5F7F3;
   --card: #FCFDFB;
@@ -25,7 +25,7 @@ section {
   background: var(--bg);
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: 20px;
   box-sizing: border-box;
 }
 
@@ -41,18 +41,20 @@ section {
 .stat .num { font-family: 'Huninn', 'Noto Sans TC', Arial, sans-serif; font-size: 72px; line-height: 1; color: var(--warn); }
 .stat .txt { font-size: 26px; line-height: 1.35; color: var(--ink); }
 
-.flow { display: flex; align-items: stretch; gap: 14px; }
-.step { flex: 1; background: var(--card); border: 2px solid #CFE3DB; border-radius: 28px; padding: 22px 24px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 6px 18px rgba(13, 107, 87, 0.08); }
-.step .st { font-size: 30px; font-weight: 700; color: var(--brand); line-height: 1.3; }
+.flow { display: flex; align-items: stretch; gap: 10px; }
+.step { flex: 1; background: var(--card); border: 2px solid #CFE3DB; border-radius: 28px; padding: 22px 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 6px 18px rgba(13, 107, 87, 0.08); }
+.step .st { white-space: nowrap; font-size: 28px; font-weight: 700; color: var(--brand); line-height: 1.3; }
 .step .ai { font-size: 24px; color: var(--soft); line-height: 1.4; }
-.flow .arrow { width: 34px; height: 20px; background: #8FBFB0; flex: none; align-self: center; }
+.flow .arrow { width: 24px; height: 20px; background: #8FBFB0; flex: none; align-self: center; }
 
 .gains { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 28px; }
 .gain { background: var(--brand-soft); border-radius: 28px; padding: 22px 32px; display: flex; flex-direction: column; gap: 6px; }
 .gain .who { font-size: 30px; font-weight: 700; color: var(--brand); }
 .gain .what { font-size: 26px; line-height: 1.4; color: var(--ink); }
 
-.source { font-size: 24px; color: var(--soft); }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: 40px; }
+.foot .next { font-size: 26px; font-weight: 700; color: var(--brand); white-space: nowrap; }
+.foot .source { font-size: 24px; line-height: 1.4; color: var(--soft); text-align: right; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 .stats, .flow, .gains { animation: rise 500ms ease-out both; }
@@ -87,10 +89,9 @@ section {
 <div class="gains">
 <div class="gain"><p class="who">買家</p><p class="what">收到貨才撥款，錢不會先被騙走；談不攏可帶爭議資料包去調解或報案</p></div>
 <div class="gain"><p class="who">賣家</p><p class="what">看到錢在銀行才出貨，不怕假轉帳截圖；不用給個人帳號、不會變成警示帳戶；期限到自動撥款</p></div>
-<div class="gain"><p class="who">華南銀行</p><p class="what">在匯款前就攔下詐騙，把沒有平台保護的私下交易帶進銀行</p></div>
+<div class="gain"><p class="who">華南銀行</p><p class="what">在匯款前就攔下詐騙；蝦皮、Yahoo 的保管只在自家平台，我們把 FB、LINE 上沒人保管的私下交易帶進銀行</p></div>
 </div>
-<p class="source">資料來源：行政院打詐中心 2026/04/06、行政院 2026/08/25、內政部統計處 2026/09/07｜原型全部使用模擬資料</p>
-
+<div class="foot"><p class="next">下一步：串接物流取貨狀態、開立正式華南虛擬帳號</p><p class="source">資料來源：行政院打詐中心 2026/04/06、行政院 2026/08/25、內政部統計處 2026/09/07<br>原型全部使用模擬資料</p></div>
 </section>
 <script>function fit(){const s=document.querySelector("section");if(matchMedia("print").matches)return;s.style.transform="scale("+Math.min(innerWidth/1920,innerHeight/1080)+")"}addEventListener("resize",fit);fit()</script>
 </body></html>
