@@ -376,11 +376,24 @@ function renderScanResult() {
       <div id="case-out"></div>
     ${low ? "</details>" : "</div>"}
   `;
-  const escrowCard = `
-    <div class="card" id="escrow-card" style="background:var(--brand-soft)">
-      <h2>${fast ? (seller ? "沒有看到明顯問題，可以直接產生付款連結" : "沒有看到明顯問題，直接建立保管交易") : "改用「匯款到銀行保管，收到貨才撥款」"}</h2>
-      <p class="small">一樣用轉帳付款，但錢先放在華南銀行，${state.role === "buyer" ? "你收到貨確認沒問題才會撥給賣家。" : "買家付款後你就能確認錢已經進來，再出貨。"}</p>
-      <button class="btn primary block" id="to-escrow">${fast && seller ? "產生付款連結 →" : "建立保管交易 →"}</button>
+  // 中、高風險：先講清楚風險，再給「如果還是要交易」的保護做法
+  const high = s.risk_level === "高";
+  const warnTips = seller ? [
+    "買家如果拒絕用保管付款，或一直要你加「客服」、操作網銀，很可能就是詐騙，請直接停止交易。",
+    "不要點對方傳的連結，也不要去 ATM 或網銀「認證」。",
+    "看到交易狀態變成「銀行保管中」再出貨，不要相信對方傳的轉帳截圖。",
+  ] : [
+    "賣家如果拒絕用保管付款、堅持要你先匯款到個人帳戶，很可能就是詐騙，請直接停止交易。",
+    "不要私下匯款到對方給的帳號，也不要點對方傳的連結。",
+    "錢放在華南銀行，你確認收到貨之前，對方都拿不到。",
+  ];
+  const escrowCard = fast ? "" : `
+    <div class="card ${high ? "escrow-high" : ""}" id="escrow-card" style="background:var(--brand-soft)">
+      ${high ? `<div class="alert-box bad" style="margin-top:0">⚠️ AI 判斷這筆交易<b>風險很高</b>，最安全的做法是不要交易。</div>` : ""}
+      <h2 style="${high ? "margin-top:14px" : ""}">${high ? (seller ? "還是想賣？" : "還是想交易？") : "建議改用價金保管，保護自己"}</h2>
+      <p>改用「匯款到銀行保管，收到貨才撥款」，保護自己：${seller ? "買家先把錢付到華南銀行，你看到錢進來再出貨。" : "錢先放在華南銀行，你收到貨確認沒問題才撥給賣家。"}</p>
+      <ul class="clean">${(high ? warnTips : warnTips.slice(0, 1)).map((x) => `<li>${x}</li>`).join("")}</ul>
+      <button class="btn primary block" id="to-escrow">${seller ? "用價金保管交易，產生付款連結 →" : "用價金保管交易 →"}</button>
     </div>`;
   $("#result").innerHTML = `
     <div class="risk ${lc}">
