@@ -184,6 +184,8 @@ def create(deal: dict, scan: dict | None, listing_images: list[str],
 
 def get(tid: str) -> dict | None:
     t = _trades.get(tid.upper())
+    if t:
+        _auto_pickup(t)
     return _out(t) if t else None
 
 
@@ -285,7 +287,11 @@ def ship(t: dict, tracking_no: str, carrier: str) -> None:
     if t["delivery"] == "面交":
         _start_confirm(t)  # 面交當下就拿到商品
     else:
-        _event(t, "系統", f"等物流顯示買家已取貨，才開始算 {t['policy']['confirm_days']} 天的收貨確認期")
+        until = datetime.now() + timedelta(days=PICKUP_MAX_DAYS)
+        t["pickup_by"] = until.strftime("%m/%d")
+        t["pickup_by_ts"] = until.isoformat(timespec="minutes")
+        _event(t, "系統", f"物流顯示取貨或買家按「我已取貨」後，開始算 {t['policy']['confirm_days']} 天的收貨確認期；"
+                        f"最晚 {t['pickup_by']}（寄出 {PICKUP_MAX_DAYS} 天）也會開始算")
 
 
 def _start_confirm(t: dict) -> None:
@@ -296,14 +302,30 @@ def _start_confirm(t: dict) -> None:
            ("，收到後請仔細檢查" if careful else "，期限內沒提出問題會自動撥款"))
 
 
-def pickup(t: dict) -> None:
-    """物流顯示買家已取貨（Demo 模擬；正式上線時用寄件編號向物流業者查詢）。"""
+PICKUP_MAX_DAYS = 7  # 寄出後最多幾天，就算還沒取貨也開始算確認期（避免買家一直不取貨，賣家拿不到錢）
+
+
+def pickup(t: dict, by: str = "物流") -> None:
+    """開始算收貨確認期。by：物流（物流業者回傳已取貨）、買家（自己按我已取貨）、系統（寄出滿 7 天）。"""
     _need(t, "shipped")
     if t.get("confirm_deadline"):
-        raise FlowError("買家已經取貨了")
-    carrier = (t.get("shipping") or {}).get("carrier") or "物流"
-    _event(t, "物流", f"{carrier}顯示買家已取貨，收貨確認期從現在開始算")
+        raise FlowError("收貨確認期已經開始算了")
+    if by == "買家":
+        _event(t, "買家", "已取貨，收貨確認期從現在開始算")
+    elif by == "系統":
+        _event(t, "系統", f"寄出已滿 {PICKUP_MAX_DAYS} 天，物流還沒顯示取貨，收貨確認期自動開始算")
+    else:
+        carrier = (t.get("shipping") or {}).get("carrier") or "物流"
+        _event(t, "物流", f"{carrier}顯示買家已取貨，收貨確認期從現在開始算")
     _start_confirm(t)
+
+
+def _auto_pickup(t: dict) -> None:
+    """寄出滿 7 天還沒取貨：自動開始算確認期（每次讀取交易時檢查）。"""
+    ts = t.get("pickup_by_ts")
+    if t["status"] == "shipped" and not t.get("confirm_deadline") and ts and datetime.now() >= datetime.fromisoformat(ts):
+        pickup(t, "系統")
+        _save()
 
 
 def confirm(t: dict) -> None:
@@ -496,7 +518,7 @@ def simulate_deadline(t: dict) -> None:
         _event(t, "系統", "賣家超過出貨期限沒有出貨")
         _event(t, "銀行", f"已自動退款 {t['price']:,} 元給買家")
     elif t["status"] == "shipped" and not t.get("confirm_deadline"):
-        raise FlowError("物流還沒顯示買家取貨，收貨確認期還沒開始算")
+        pickup(t, "系統")  # 寄出滿 7 天還沒取貨
     elif t["status"] == "shipped" and ((t.get("shipping") or {}).get("suspicious") or t.get("hold")):
         why = "、".join(x for x, on in (("寄件單據有疑點", (t.get("shipping") or {}).get("suspicious")),
                                          ("有人回報高風險的可疑內容", t.get("hold"))) if on)

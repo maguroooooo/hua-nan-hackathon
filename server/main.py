@@ -317,9 +317,10 @@ def contact_reply(tid: str, body: ContactReplyIn):
 
 
 @app.post("/api/trades/{tid}/pickup")
-def pickup(tid: str):
-    """Demo 用：模擬物流顯示買家已取貨。正式上線時由物流業者的取貨資料觸發。"""
-    return _flow(tid, store.pickup)
+def pickup(tid: str, body: RoleIn | None = None):
+    """開始算收貨確認期：買家自己按「我已取貨」（role=buyer），或 Demo 模擬物流回傳已取貨。"""
+    by = "買家" if body and body.role == "buyer" else "物流"
+    return _flow(tid, lambda t: store.pickup(t, by))
 
 
 @app.post("/api/trades/{tid}/simulate-deadline")

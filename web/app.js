@@ -907,7 +907,8 @@ function renderAction(t, role, link) {
       ${shipFlags(t) ? `<div class="alert-box warn"><b>⚠️ 寄件單據有疑點</b>${shipFlags(t)}
         收到商品前先不要確認收貨。期限到了也<b>不會自動撥款</b>，會交給協調專員確認。</div>` : ""}
       ${!t.confirm_deadline
-        ? `<div class="alert-box ok">📦 還沒取貨。<b>物流顯示你已取貨後</b>，才開始算 ${t.policy.confirm_days} 天的確認期，不用擔心還沒拿到貨錢就被撥走。</div>`
+        ? `<div class="alert-box ok">📦 還沒取貨。物流顯示取貨、或你按「我已取貨」後，才開始算 ${t.policy.confirm_days} 天的確認期${t.pickup_by ? `；最晚 <b>${esc(t.pickup_by)}</b>（寄出 7 天）也會開始算` : ""}。</div>
+          <button class="btn block" id="buyer-pickup">我已取貨</button>`
         : shipFlags(t) ? "" : `<p class="small">請在 <b>${esc(t.confirm_deadline)}</b> 前確認，期限內沒提出問題會自動撥款給賣家。</p>`}
       <p class="small">商品沒問題就直接確認，不用拍照；有問題再回報。</p>
       <button class="btn primary block" id="confirm">沒問題，確認收貨並撥款</button>
@@ -930,12 +931,14 @@ function renderAction(t, role, link) {
     <div class="card demo"><h2>Demo 用</h2>
       <div class="row wrap">
         ${t.confirm_deadline ? `<button class="btn ghost small" id="deadline">模擬：確認期限到了</button>`
-          : `<button class="btn ghost small" id="pickup">模擬：物流顯示買家已取貨</button>`}
+          : `<button class="btn ghost small" id="pickup">模擬：物流顯示買家已取貨</button>
+             <button class="btn ghost small" id="deadline">模擬：寄出已滿 7 天</button>`}
         <button class="btn ghost small" id="demo-recv">模擬：上傳示範收貨照片</button>
       </div>
       <p class="small muted" style="margin-top:6px">${t.confirm_deadline ? "" : "正式上線時，用寄件編號向物流業者查詢取貨狀態。"}收貨照片會打開「商品有問題」，帶入 docs/demo-images/07（灰色主機、沒有充電線）並請 AI 對照。</p>
     </div>`;
     $("#pickup")?.addEventListener("click", (e) => busy(e.currentTarget, "", async () => { await api(`/trades/${t.id}/pickup`, {}); reload(t, role); }));
+    $("#buyer-pickup")?.addEventListener("click", (e) => busy(e.currentTarget, "", async () => { await api(`/trades/${t.id}/pickup`, { role: "buyer" }); reload(t, role); }));
     let recvImgs = [];
     const recvUp = bindUpload("recv", (imgs) => (recvImgs = imgs), 2);
     const openProblem = () => { $("#problem").hidden = false; $("#problem-open").hidden = true; };
@@ -970,7 +973,7 @@ function renderAction(t, role, link) {
   if (S === "shipped") {
     box.innerHTML = `<div class="card">${waitHead("已出貨，等買家確認")}
       ${!t.confirm_deadline
-        ? `<p class="small">物流顯示買家取貨後，買家有 ${t.policy.confirm_days} 天可以確認收貨；期限內沒提出問題，錢會自動撥到你的帳戶。</p>`
+        ? `<p class="small">物流顯示買家取貨（或買家按已取貨）後，買家有 ${t.policy.confirm_days} 天可以確認收貨；期限內沒提出問題，錢會自動撥到你的帳戶。${t.pickup_by ? `買家一直沒取貨的話，最晚 <b>${esc(t.pickup_by)}</b> 也會開始算。` : ""}</p>`
         : t.shipping?.suspicious
         ? `<p class="small">寄件資料需要協調專員確認。買家確認收貨後就會撥款；如果買家到 <b>${esc(t.confirm_deadline)}</b> 都沒確認，會由協調專員確認後再處理。</p>`
         : `<p class="small">買家確認收貨、或 <b>${esc(t.confirm_deadline)}</b> 前沒提出問題，錢會自動撥到你的帳戶。</p>`}</div>`;
