@@ -187,7 +187,7 @@ function helpSteps(paid) {
     `<b>立刻打 <a href="tel:165">165 反詐騙專線</a></b>，或到 <a href="https://165.npa.gov.tw" target="_blank" rel="noopener">165 全民防騙網</a> 報案。警察通報後，銀行會把對方帳戶列為警示帳戶、暫停交易。`,
     "聯絡你匯款的銀行，說明被騙了，請銀行協助。",
     "保留對話截圖、匯款紀錄、對方的帳號和個人頁面，不要刪掉對話。",
-    `如果不是詐騙，而是商品跟描述不符、不退貨，可以打 <a href="tel:1950">1950 消費者服務專線</a> 申訴。`,
+    `如果不是詐騙，而是商品跟描述不符、不退貨：賣家是經常在賣的商家，可以打 <a href="tel:1950">1950 消費者服務專線</a>；個人賣家可以到公所調解委員會免費調解。`,
   ] : [
     "先不要匯款，也不要點對方傳的連結、不要去 ATM 或網銀「操作認證」。",
     "改用下面的價金保管：錢先放在華南銀行，收到貨才撥給賣家。",
@@ -499,8 +499,10 @@ function renderAction(t, role, link) {
       <h2>收到商品了嗎？</h2>
       ${t.shipping?.tracking_no ? `<p class="small">${esc(t.shipping.carrier)} ${esc(t.shipping.tracking_no)}</p>` : ""}
       ${shipFlags(t) ? `<div class="alert-box warn"><b>⚠️ 寄件單據有疑點</b>${shipFlags(t)}
-        收到商品前先不要確認收貨。期限到了也<b>不會自動撥款</b>，會交給銀行人員確認。</div>`
-      : `<p class="small">請在 <b>${esc(t.confirm_deadline)}</b> 前確認，期限內沒提出問題會自動撥款給賣家。</p>`}
+        收到商品前先不要確認收貨。期限到了也<b>不會自動撥款</b>，會交給銀行人員確認。</div>` : ""}
+      ${!t.confirm_deadline
+        ? `<div class="alert-box ok">📦 還沒取貨。<b>物流顯示你已取貨後</b>，才開始算 ${t.policy.confirm_days} 天的確認期，不用擔心還沒拿到貨錢就被撥走。</div>`
+        : shipFlags(t) ? "" : `<p class="small">請在 <b>${esc(t.confirm_deadline)}</b> 前確認，期限內沒提出問題會自動撥款給賣家。</p>`}
       <h3>✦ 讓 AI 比對收到的商品</h3>
       <p class="small muted">拍下收到的商品，AI 會跟刊登時的描述${t.listing_images.length ? "和照片" : ""}比對。</p>
       ${uploadField("recv", "上傳收貨照片", true)}
@@ -512,14 +514,18 @@ function renderAction(t, role, link) {
         <button class="btn primary" style="flex:1" id="confirm">確認收貨，撥款</button>
       </div>
       <div id="dispute-form"></div>
-    </div>${demo("模擬：確認期限到了")}`;
+    </div>${t.confirm_deadline ? demo("模擬：確認期限到了")
+      : `<div class="card demo"><h2>Demo 用</h2><button class="btn ghost small" id="pickup">模擬：物流顯示買家已取貨</button>
+        <p class="small muted" style="margin-top:6px">正式上線時，用寄件編號向物流業者查詢取貨狀態。</p></div>`}`;
+    $("#pickup")?.addEventListener("click", (e) => busy(e.currentTarget, "", async () => { await api(`/trades/${t.id}/pickup`, {}); reload(t, role); }));
     let recvImgs = [];
     bindUpload("recv", (imgs) => (recvImgs = imgs), 2);
     $("#recv-check").addEventListener("click", (e) => busy(e.currentTarget, "AI 比對中…", async () => {
       const r = await api(`/trades/${t.id}/check-received`, { images: recvImgs, note: $("#recv-note").value });
       const c = r.check, cls = { 符合: "low", 部分不符: "mid", 明顯不符: "high" }[c.verdict] || "mid";
       $("#recv-out").innerHTML = `<div class="risk ${cls}"><div class="row"><b>比對結果：${esc(c.verdict)}</b><span class="spacer"></span>${aiTag(r)}</div>
-        <ul class="clean">${c.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p class="small">${esc(c.suggestion)}</p></div>`;
+        <ul class="clean">${c.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p class="small">${esc(c.suggestion)}</p></div>
+        ${["部分不符", "明顯不符"].includes(c.verdict) ? mismatchSteps(t) : ""}`;
     }));
     $("#confirm").addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
       await api(`/trades/${t.id}/confirm`, {}); reload(t, role);
@@ -530,7 +536,9 @@ function renderAction(t, role, link) {
   }
   if (S === "shipped") {
     box.innerHTML = `<div class="card"><h2>已出貨，等買家確認</h2>
-      ${t.shipping?.suspicious
+      ${!t.confirm_deadline
+        ? `<p class="small">物流顯示買家取貨後，買家有 ${t.policy.confirm_days} 天可以確認收貨；期限內沒提出問題，錢會自動撥到你的帳戶。</p>`
+        : t.shipping?.suspicious
         ? `<p class="small">寄件資料需要銀行人員確認。買家確認收貨後就會撥款；如果買家到 <b>${esc(t.confirm_deadline)}</b> 都沒確認，會由銀行人員確認後再處理。</p>`
         : `<p class="small">買家確認收貨、或 <b>${esc(t.confirm_deadline)}</b> 前沒提出問題，錢會自動撥到你的帳戶。</p>`}</div>`;
     return;
@@ -543,7 +551,8 @@ function renderAction(t, role, link) {
       <div class="msg"><b>${esc(d.by || "買家")}：</b>${esc(d.reason)}。${esc(d.buyer_text)}${d.seller_text ? `\n<b>賣家：</b>${esc(d.seller_text)}` : ""}</div>
       ${!isBuyer && !d.seller_text ? `<label>你的說明</label><textarea id="reply" style="min-height:80px" placeholder="例：寄出前有拍照，商品是完整的"></textarea>
         <button class="btn primary block" id="reply-btn">送出說明</button>` : ""}
-    </div>`;
+    </div>
+    <div class="card"><h2>如果談不攏</h2>${outsideRoutes()}${reportLink(t, role)}</div>`;
     $("#reply-btn")?.addEventListener("click", (e) => busy(e.currentTarget, "送出並更新 AI 整理…", async () => {
       const text = $("#reply").value.trim();
       if (!text) throw new Error("請填寫說明");
@@ -551,13 +560,85 @@ function renderAction(t, role, link) {
     }));
     return;
   }
+  const after = t.dispute ? `<div class="card"><h2>對處理結果有異議？</h2>${outsideRoutes()}${reportLink(t, role)}</div>` : "";
   if (S === "released") {
-    box.innerHTML = `<div class="card center"><div style="font-size:40px">✅</div><h2>交易完成</h2><p class="small">$${money(t.price)} 已撥到賣家帳戶。</p></div>`;
+    box.innerHTML = `<div class="card center"><div style="font-size:40px">✅</div><h2>交易完成</h2><p class="small">$${money(t.price)} 已撥到賣家帳戶。</p></div>${after}`;
     return;
   }
   if (S === "refunded") {
-    box.innerHTML = `<div class="card center"><div style="font-size:40px">↩️</div><h2>已退款給買家</h2><p class="small">$${money(t.price)} 已退回買家。</p></div>`;
+    box.innerHTML = `<div class="card center"><div style="font-size:40px">↩️</div><h2>已退款給買家</h2><p class="small">$${money(t.price)} 已退回買家。</p></div>${after}`;
   }
+}
+
+// 收到的東西跟描述不符時，下一步怎麼做
+function mismatchSteps(t) {
+  return `<div class="alert-box warn" style="margin-top:10px"><b>跟描述不符，接下來這樣做</b>
+    <ol class="clean" style="margin-top:6px">
+      <li><b>先不要按「確認收貨」</b>，錢會繼續放在銀行，賣家拿不到。</li>
+      <li>按下面的「提出問題」，附上收貨照片。可以先跟賣家談退貨退款或部分退款。</li>
+      <li>談不攏由華南銀行人員處理：依雙方都同意的交易單、存證的原始對話和照片，決定撥款或退款。</li>
+      <li>對結果有異議，可以下載「爭議資料包」交給外部機構，不用重新整理證據。</li>
+    </ol></div>`;
+}
+
+// 外部管道：依糾紛性質轉介。個人偶爾賣二手通常不算消保法的「企業經營者」，所以消保管道只適用商家
+function outsideRoutes() {
+  return `<ul class="clean">
+    <li>🚨 <b>疑似詐騙</b>（空包、假貨、賣家失聯）：打 <a href="tel:165">165</a> 或到警察局報案。</li>
+    <li>🤝 <b>個人賣家的買賣糾紛</b>：到住所地的<b>公所調解委員會</b>申請調解，免費；調解成立、經法院核定後，跟確定判決效力一樣。</li>
+    <li>🏪 <b>賣家是經常在賣的商家</b>：打 <a href="tel:1950">1950 消費者服務專線</a> 申訴，或找消基會。</li>
+  </ul>
+  <p class="small muted">個人偶爾賣二手東西，通常不適用消保法，所以一般二手糾紛走調解比較適合。</p>`;
+}
+
+function reportLink(t, role) {
+  return `<a class="btn block" style="margin-top:10px" href="#/t/${t.id}/report?as=${role}">📄 下載爭議資料包（可存成 PDF）</a>
+    <p class="small muted" style="margin-top:6px">交易單、存證對話、出貨與收貨紀錄、雙方說法整理成一份，帶去調解、報案或申訴時直接用。</p>`;
+}
+
+// ---------------- 爭議資料包（給調解委員會、警察、消保單位） ----------------
+
+async function renderReport(id, role) {
+  let t;
+  try { t = await api(`/trades/${id}`); } catch (e) { view.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  const isBank = role === "ops", isBuyer = role === "buyer";
+  const d = t.dispute, s = d?.ai_summary, ev = t.evidence, sh = t.shipping;
+  // 賣家版不含寄件單疑點細節和買家回報的內容（避免騙子拿來調整手法）
+  const flags = (isBank || isBuyer) ? (sh?.flags || []) : [];
+  const concerns = (t.concerns || []).filter((c) => isBank || c.by === (isBuyer ? "買家" : "賣家"));
+  const row = (k, v) => v ? `<tr><th>${k}</th><td>${v}</td></tr>` : "";
+  view.innerHTML = `
+    <div class="no-print row" style="margin-bottom:10px">
+      <a href="#/t/${t.id}?as=${isBank ? "buyer" : role}">← 回交易</a><span class="spacer"></span>
+      <button class="btn primary small" onclick="window.print()">列印／存成 PDF</button>
+    </div>
+    <div class="report">
+      <h1>爭議資料包</h1>
+      <p class="small muted">交易編號 ${esc(t.id)}｜產生時間 ${new Date().toLocaleString("zh-TW")}｜價金轉繼站（款項由華南銀行保管）</p>
+      <h2>一、雙方同意的交易單</h2>
+      <table class="kv">${row("品項", esc(t.item))}${row("金額", "$" + money(t.price))}${row("寄送方式", esc(t.delivery))}
+        ${row("商品狀況", esc(t.condition))}${row("其他約定", esc(t.notes))}${row("賣家同意時間", esc(t.agreed_at || ""))}</table>
+      <h2>二、建立交易時的原始對話（存證）</h2>
+      ${ev ? `<p class="small">存證時間 ${esc(ev.time)}｜指紋 ${esc(ev.fingerprint)}（內容被改過，指紋就會不一樣）</p>
+        ${ev.text ? `<div class="msg" style="white-space:pre-wrap">${esc(ev.text)}</div>` : ""}${thumbs(ev.images)}` : `<p class="small">建立交易時沒有提供對話。</p>`}
+      <h2>三、付款與出貨</h2>
+      <table class="kv">${row("保管帳號", esc(t.virtual_account || ""))}${row("買家付款", esc(t.funded_at || ""))}
+        ${row("物流", sh ? esc(`${sh.carrier || ""} ${sh.tracking_no || ""}`) : "")}${row("AI 讀寄件單", esc(sh?.receipt_ai?.note || ""))}
+        ${row("物流顯示取貨", esc(t.picked_up_at || ""))}</table>
+      ${flags.length ? `<div class="alert-box warn"><b>寄件單據疑點</b><ul class="clean">${flags.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+      <h2>四、收貨比對</h2>
+      ${t.received_check ? `<p><b>AI 比對結果：${esc(t.received_check.verdict)}</b></p><ul class="clean">${t.received_check.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="small">沒有做收貨比對。</p>`}
+      ${d ? `<h2>五、爭議內容</h2>
+        <table class="kv">${row("提出", esc(d.by || "買家"))}${row("原因", esc(d.reason))}${row("買家說法", esc(d.buyer_text))}${row("賣家說法", esc(d.seller_text || "賣家尚未回應"))}
+          ${row("銀行人員處理結果", d.resolution ? (d.resolution === "release" ? "撥款給賣家" : "退款給買家") : "處理中")}</table>
+        ${thumbs(d.images || [])}
+        ${s ? `<h3>AI 整理（僅供參考，由人員決定）</h3><ul class="clean">${s.timeline.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+          <p class="small">已有證據：${s.evidence.map(esc).join("；") || "無"}</p>` : ""}` : ""}
+      ${concerns.length ? `<h2>六、回報的可疑內容</h2><ul class="clean">${concerns.map((c) => `<li>${esc(c.time)}｜${esc(c.by)}｜${esc(c.risk_level)}風險｜${esc(c.summary)}</li>`).join("")}</ul>` : ""}
+      <h2>交易紀錄</h2>
+      <ul class="timeline">${t.events.map((e) => `<li><span class="who">${esc(e.who)}</span>${esc(e.text)}<br><span class="time">${esc(e.time)}</span></li>`).join("")}</ul>
+      <p class="small muted" style="margin-top:16px">這份資料含有交易雙方的對話與交易內容，只交給處理的機構（調解委員會、警察、消保單位），不要公開張貼。</p>
+    </div>`;
 }
 
 // 寄件單據的疑點清單（AI 判斷＋銀行比對），只給買家和銀行看
@@ -574,6 +655,7 @@ function bindDispute(t, role) {
       <label>說明</label><textarea id="d-text" style="min-height:80px"></textarea>
       ${uploadField("d-img", "附上照片（選填）")}
       <button class="btn danger block" id="d-send">送出，暫停撥款</button>`;
+    if (/不符/.test($("#recv-out")?.innerText || "")) $("#d-reason").value = "商品與描述不符";
     let imgs = [];
     bindUpload("d-img", (x) => (imgs = x), 2);
     $("#d-send").addEventListener("click", (e) => busy(e.currentTarget, "送出並請 AI 整理…", async () => {
@@ -669,7 +751,7 @@ function disputeCard(t) {
       <button class="btn" style="flex:1" data-resolve="${t.id}:refund">退款給買家</button>
       <button class="btn primary" style="flex:1" data-resolve="${t.id}:release">撥款給賣家</button>
     </div>
-    <p class="small muted" style="margin-top:6px">AI 只負責整理，最後由人員決定。</p>
+    <p class="small muted" style="margin-top:6px">AI 只負責整理，最後由人員決定。<a href="#/t/${t.id}/report?as=ops">完整資料包</a></p>
   </div>`;
 }
 
@@ -681,6 +763,8 @@ async function route() {
   const tab = path.startsWith("/list") || path.startsWith("/t/") ? "list" : path.startsWith("/ops") ? "ops" : "home";
   document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === tab));
   window.scrollTo(0, 0);
+  const rep = path.match(/^\/t\/([^/]+)\/report$/);
+  if (rep) return renderReport(rep[1], params.get("as") || "buyer");
   if (path.startsWith("/t/")) return renderTrade(path.slice(3), params.get("as") || "buyer");
   if (path === "/new") return renderNew();
   if (path === "/list") return renderList();

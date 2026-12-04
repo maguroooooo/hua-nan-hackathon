@@ -264,7 +264,7 @@ def ship(t: dict, tracking_no: str, carrier: str) -> None:
     t["status"] = "shipped"
     t["shipping"] = {"tracking_no": tracking_no, "carrier": carrier, "receipt_ai": receipt_ai,
                      "flags": flags, "suspicious": bool(flags)}
-    t["confirm_deadline"] = (datetime.now() + timedelta(days=t["policy"]["confirm_days"])).strftime("%m/%d")
+    t["confirm_deadline"] = None  # 買家取貨後才開始算
     if t["delivery"] == "面交":
         _event(t, "賣家", "已面交商品")
     else:
@@ -272,10 +272,28 @@ def ship(t: dict, tracking_no: str, carrier: str) -> None:
     if flags:
         # 交易紀錄雙方都看得到，只寫有疑點；細節（含別筆交易編號）只給買家和銀行看
         _event(t, "銀行", "寄件單據有疑點，期限到了不會自動撥款，會交給銀行人員確認")
-        _event(t, "系統", f"買家請在 {t['confirm_deadline']} 前確認收貨，收到後請仔細檢查")
+    if t["delivery"] == "面交":
+        _start_confirm(t)  # 面交當下就拿到商品
     else:
-        _event(t, "系統", f"買家請在 {t['confirm_deadline']} 前確認收貨" +
-               ("，收到後請仔細檢查" if t.get("hold") else "，期限內沒提出問題會自動撥款"))
+        _event(t, "系統", f"等物流顯示買家已取貨，才開始算 {t['policy']['confirm_days']} 天的收貨確認期")
+
+
+def _start_confirm(t: dict) -> None:
+    t["picked_up_at"] = _now()
+    t["confirm_deadline"] = (datetime.now() + timedelta(days=t["policy"]["confirm_days"])).strftime("%m/%d")
+    careful = (t.get("shipping") or {}).get("suspicious") or t.get("hold")
+    _event(t, "系統", f"買家請在 {t['confirm_deadline']} 前確認收貨" +
+           ("，收到後請仔細檢查" if careful else "，期限內沒提出問題會自動撥款"))
+
+
+def pickup(t: dict) -> None:
+    """物流顯示買家已取貨（Demo 模擬；正式上線時用寄件編號向物流業者查詢）。"""
+    _need(t, "shipped")
+    if t.get("confirm_deadline"):
+        raise FlowError("買家已經取貨了")
+    carrier = (t.get("shipping") or {}).get("carrier") or "物流"
+    _event(t, "物流", f"{carrier}顯示買家已取貨，收貨確認期從現在開始算")
+    _start_confirm(t)
 
 
 def confirm(t: dict) -> None:
@@ -347,6 +365,8 @@ def simulate_deadline(t: dict) -> None:
         t["status"] = "refunded"
         _event(t, "系統", "賣家超過出貨期限沒有出貨")
         _event(t, "銀行", f"已自動退款 {t['price']:,} 元給買家")
+    elif t["status"] == "shipped" and not t.get("confirm_deadline"):
+        raise FlowError("物流還沒顯示買家取貨，收貨確認期還沒開始算")
     elif t["status"] == "shipped" and ((t.get("shipping") or {}).get("suspicious") or t.get("hold")):
         why = "、".join(x for x, on in (("寄件單據有疑點", (t.get("shipping") or {}).get("suspicious")),
                                          ("有人回報高風險的可疑內容", t.get("hold"))) if on)

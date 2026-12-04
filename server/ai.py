@@ -267,7 +267,7 @@ def ask_assistant(trade: dict, role: str, question: str) -> tuple[dict, dict]:
     system = BASE_SYSTEM + f"""
 
 你是這筆交易的小幫手，正在回答{who}的問題。
-規則：錢由華南銀行保管；買家付款後賣家才出貨；買家確認收貨、或確認期限到期且沒有提出問題，才撥款給賣家；
+規則：錢由華南銀行保管；買家付款後賣家才出貨；買家確認收貨、或確認期限到期且沒有提出問題，才撥款給賣家（寄送的話，確認期從物流顯示買家已取貨才開始算）；
 賣家在出貨期限內沒有出貨，款項自動退回買家；有爭議時由銀行人員處理。
 只根據下面的交易資料回答，不知道就說不知道，並建議聯絡銀行客服。不要要求或提供任何密碼、驗證碼。"""
     public = {k: v for k, v in trade.items() if k not in ("listing_images", "dispute", "evidence")}

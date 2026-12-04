@@ -247,6 +247,12 @@ def resolve(tid: str, body: ResolveIn):
     return _flow(tid, lambda t: store.resolve(t, body.outcome, body.note))
 
 
+@app.post("/api/trades/{tid}/pickup")
+def pickup(tid: str):
+    """Demo 用：模擬物流顯示買家已取貨。正式上線時由物流業者的取貨資料觸發。"""
+    return _flow(tid, store.pickup)
+
+
 @app.post("/api/trades/{tid}/simulate-deadline")
 def simulate_deadline(tid: str):
     t = _flow(tid, store.simulate_deadline)

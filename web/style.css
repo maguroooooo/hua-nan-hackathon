@@ -118,6 +118,16 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--brand); bor
 .alert-box.ok { background: var(--low-soft); color: var(--low); }
 .alert-box.warn { background: var(--mid-soft); color: var(--ink); }
 .trust { background: var(--brand-soft); }
+.report h1 { font-size: 24px; }
+.report h2 { font-size: 17px; margin-top: 18px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.report table.kv { width: 100%; border-collapse: collapse; font-size: 14px; }
+.report table.kv th { text-align: left; width: 7em; color: var(--muted); font-weight: 400; padding: 4px 0; vertical-align: top; }
+.report table.kv td { padding: 4px 0; }
+@media print {
+  header.top, nav.tabs, .no-print, .toast { display: none !important; }
+  body, .phone { background: #fff; max-width: none; box-shadow: none; }
+  .report .msg { break-inside: avoid; }
+}
 .evidence summary { cursor: pointer; list-style: none; }
 .evidence summary::-webkit-details-marker { display: none; }
 .evidence summary::after { content: "展開 ▾"; float: right; font-size: 12px; color: var(--muted); }
