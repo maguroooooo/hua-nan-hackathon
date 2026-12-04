@@ -668,16 +668,28 @@ function chatLog(t, role) {
   if (!state.chats[key]) {
     const by = role === "seller" ? "賣家" : "買家";
     const past = (t.concerns || []).filter((c) => c.by === by).map((c) => ({
-      from: "ai", html: `<div class="small muted">${esc(c.time)} 檢查過</div><b>${esc(c.risk_level)}風險｜${esc(c.content_type || "")}</b><br>${esc(c.summary)}` }));
-    state.chats[key] = [{ from: "ai", html: "有問題直接問我。收到怪怪的訊息、連結或截圖，也可以傳給我檢查。" }, ...past];
+      from: "ai", time: (c.time || "").split(" ").pop(), html: `<div class="small muted">${esc(c.time)} 檢查過</div><b>${esc(c.risk_level)}風險｜${esc(c.content_type || "")}</b><br>${esc(c.summary)}` }));
+    state.chats[key] = [{ from: "ai", time: hhmm(), html: "有問題直接問我。收到怪怪的訊息、連結或截圖，也可以傳給我檢查。" }, ...past];
   }
   return state.chats[key];
 }
 
+const hhmm = () => new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
+
 function paintChat(t, role) {
   const log = $("#chat-log");
   if (!log) return;
-  log.innerHTML = chatLog(t, role).map((m) => `<div class="bubble ${m.from}">${m.html}</div>`).join("");
+  const msgs = chatLog(t, role);
+  log.innerHTML = msgs.map((m, i) => {
+    const time = m.pending ? "" : esc(m.time || "");
+    if (m.from === "me") {
+      return `<div class="msg-row me"><span class="msg-time">${m.pending ? "" : "已讀"}<br>${time}</span><div class="bubble me">${m.html}</div></div>`;
+    }
+    const first = i === 0 || msgs[i - 1].from !== "ai";  // 連續訊息只在第一則放頭像和名字
+    return `<div class="msg-row ai ${first ? "" : "cont"}">${first ? `<div class="avatar" aria-hidden="true">✦</div>` : `<div class="avatar-gap"></div>`}
+      <div class="msg-body">${first ? `<div class="msg-name">交易小幫手</div>` : ""}
+        <div class="msg-line"><div class="bubble ai">${m.html}</div><span class="msg-time">${time}</span></div></div></div>`;
+  }).join("");
   log.scrollTop = log.scrollHeight;
 }
 
@@ -716,18 +728,18 @@ function bindConcern(t, role) {
   const send = async (text) => {
     const imgs = state.chatImgs.slice();
     if (!text.trim() && !imgs.length) return;
-    log.push({ from: "me", html: `${text.trim() ? esc(text).replace(/\n/g, "<br>") : ""}${imgs.length ? thumbs(imgs) : ""}` });
+    log.push({ from: "me", time: hhmm(), html: `${text.trim() ? esc(text).replace(/\n/g, "<br>") : ""}${imgs.length ? thumbs(imgs) : ""}` });
     log.push({ from: "ai", html: `<span class="loading"></span> ${imgs.length ? "AI 正在看截圖…" : "AI 正在想…"}`, pending: true });
     state.chatImgs = []; input.value = ""; grow(); paintChatImgs(); paintChat(t, role);
     $("#chat-send").disabled = true;
     try {
       const r = await api(`/trades/${t.id}/chat`, { role, text, images: imgs });
       log.pop();
-      log.push({ from: "ai", html: r.kind === "check" ? concernResult(r) : `${esc(r.answer)}<div style="margin-top:6px">${aiTag(r)}</div>` });
+      log.push({ from: "ai", time: hhmm(), html: r.kind === "check" ? concernResult(r) : `${esc(r.answer)}<div style="margin-top:6px">${aiTag(r)}</div>` });
       if (r.kind === "check") { await renderTrade(t.id, role); $("#chat-log")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     } catch (err) {
       log.pop();
-      log.push({ from: "ai", html: `抱歉，${esc(err.message)}` });
+      log.push({ from: "ai", time: hhmm(), html: `抱歉，${esc(err.message)}` });
     }
     $("#chat-send").disabled = false;
     paintChat(t, role);
