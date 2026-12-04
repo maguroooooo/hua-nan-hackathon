@@ -172,11 +172,19 @@ label.check input { width: 18px; height: 18px; accent-color: var(--brand); }
   padding: 24px 16px; border: 2px dashed #e6b5b7; border-radius: 20px; background: var(--field);
   color: var(--ink); font-size: 15px; font-weight: 400; text-align: center; cursor: pointer;
 }
+.drop[hidden] { display: none; }
 .drop b { color: var(--brand); }
 .drop.over, .drop:hover { border-color: var(--brand); background: #fff; }
 .drop input { display: none; }
 .drop-icon { font-size: 30px; line-height: 1; }
 .thumb { position: relative; display: inline-block; }
+.thumbs.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-top: 4px; }
+.thumbs.grid .thumb { display: block; }
+.thumbs.grid img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 16px; }
+.add-tile { display: grid; place-items: center; aspect-ratio: 1; margin: 0; border: 2px dashed #e6b5b7; border-radius: 16px; background: var(--field); color: var(--brand); font-size: 30px; font-weight: 400; cursor: pointer; }
+.add-tile:hover { border-color: var(--brand); background: #fff; }
+.add-tile .small { font-size: 14px; font-weight: 700; }
+[id$="-thumbs"].over { outline: 2px dashed var(--brand); outline-offset: 4px; border-radius: 16px; }
 .thumb .rm {
   position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
   background: var(--ink); color: #fff; font-size: 14px; line-height: 22px; cursor: pointer;

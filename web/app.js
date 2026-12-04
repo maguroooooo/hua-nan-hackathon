@@ -67,11 +67,16 @@ function bindUpload(id, onChange, max = 3, initial = []) {
   const input = $("#" + id);
   if (!input) return;
   const box = $("#" + id + "-thumbs");
+  const zone = input.closest(".drop");
   let list = initial.slice(0, max);
   const render = () => {
-    box.innerHTML = list.length ? `<div class="thumbs">${list.map((s, i) => `<span class="thumb"><img src="${s}" alt="已選的第 ${i + 1} 張圖片">${max > 1
-      ? `<button type="button" class="rm" data-rm="${i}" aria-label="移除第 ${i + 1} 張">×</button>` : ""}</span>`).join("")}</div>
-      ${max > 1 ? `<p class="small muted" style="margin-top:4px">已選 ${list.length}／${max} 張${list.length < max ? "，可以再加" : ""}</p>` : ""}` : "";
+    if (zone) zone.hidden = list.length > 0;
+    const tile = !zone || !list.length ? ""
+      : list.length < max ? `<label class="add-tile" for="${id}" title="再加照片"><span>＋</span></label>`
+      : max === 1 ? `<label class="add-tile" for="${id}" title="換一張"><span class="small">更換</span></label>` : "";
+    box.innerHTML = list.length ? `<div class="thumbs ${zone ? "grid" : ""}">${list.map((s, i) => `<span class="thumb"><img src="${s}" alt="已選的第 ${i + 1} 張圖片">
+      <button type="button" class="rm" data-rm="${i}" aria-label="移除第 ${i + 1} 張">×</button></span>`).join("")}${tile}</div>
+      ${max > 1 ? `<p class="small muted" style="margin-top:6px">已選 ${list.length}／${max} 張</p>` : ""}` : "";
     box.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => {
       list.splice(Number(b.dataset.rm), 1); render(); onChange(list);
     }));
@@ -85,13 +90,14 @@ function bindUpload(id, onChange, max = 3, initial = []) {
     render(); onChange(list);
   };
   input.addEventListener("change", async () => { await add(input.files); input.value = ""; });
-  const zone = input.closest(".drop");
-  if (zone) {
-    zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
-    zone.addEventListener("dragleave", () => zone.classList.remove("over"));
-    zone.addEventListener("drop", (e) => { e.preventDefault(); zone.classList.remove("over"); add(e.dataTransfer.files); });
+  for (const el of zone ? [zone, box] : []) {  // 大框收起來後，拖到照片格子上也可以
+    el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("over"); });
+    el.addEventListener("dragleave", () => el.classList.remove("over"));
+    el.addEventListener("drop", (e) => { e.preventDefault(); el.classList.remove("over"); add(e.dataTransfer.files); });
   }
   render();
+  // Demo 按鈕用：直接放進照片（會照常觸發 onChange）
+  return { set: (imgs) => { list = imgs.slice(0, max); render(); onChange(list); } };
 }
 
 function dropField(id, title, hint, multiple = true) {
@@ -872,12 +878,11 @@ function renderAction(t, role, link) {
           <div style="margin-top:4px">${aiTag(r)}</div>`;
       } catch (err) { $("#receipt-out").innerHTML = `<p class="small" style="color:var(--high)">${esc(err.message)}</p>`; }
     };
-    bindUpload("receipt", readSlip, 1);
+    const slipUp = bindUpload("receipt", readSlip, 1);
     $("#demo-slip")?.addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
       const blob = await fetch(`/demo-images/${encodeURIComponent("05_寄件單.png")}`).then((r) => { if (!r.ok) throw new Error("找不到示範寄件單"); return r.blob(); });
       const imgs = await readImages([new File([blob], "05_寄件單.png", { type: blob.type || "image/png" })], 1);
-      $("#receipt-thumbs").innerHTML = thumbs(imgs);
-      await readSlip(imgs);
+      slipUp?.set(imgs);
       $("#receipt-out").scrollIntoView({ behavior: "smooth", block: "center" });
     }));
     $("#ship").addEventListener("click", (e) => busy(e.currentTarget, "送出中…", async () => {
@@ -934,7 +939,7 @@ function renderAction(t, role, link) {
     </div>`;
     $("#pickup")?.addEventListener("click", (e) => busy(e.currentTarget, "", async () => { await api(`/trades/${t.id}/pickup`, {}); reload(t, role); }));
     let recvImgs = [];
-    bindUpload("recv", (imgs) => (recvImgs = imgs), 2);
+    const recvUp = bindUpload("recv", (imgs) => (recvImgs = imgs), 2);
     const openProblem = () => { $("#problem").hidden = false; $("#problem-open").hidden = true; };
     $("#problem-open").addEventListener("click", () => { openProblem(); $("#problem").scrollIntoView({ behavior: "smooth", block: "start" }); });
     $("#d-send").addEventListener("click", (e) => busy(e.currentTarget, "送出並請 AI 整理…", async () => {
@@ -946,8 +951,7 @@ function renderAction(t, role, link) {
       openProblem();
       const name = "07_收貨照片_灰色主機沒有充電線.png";
       const blob = await fetch(`/demo-images/${encodeURIComponent(name)}`).then((r) => { if (!r.ok) throw new Error("找不到示範收貨照片"); return r.blob(); });
-      recvImgs = await readImages([new File([blob], name, { type: blob.type || "image/png" })], 2);
-      $("#recv-thumbs").innerHTML = thumbs(recvImgs);
+      recvUp?.set(await readImages([new File([blob], name, { type: blob.type || "image/png" })], 2));
       if (!$("#recv-note").value) $("#recv-note").value = "收到的顏色跟刊登的不一樣，盒子裡也沒有充電線";
       $("#recv-check").click();
       $("#recv-check").scrollIntoView({ behavior: "smooth", block: "center" });
