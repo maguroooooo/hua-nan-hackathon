@@ -191,5 +191,37 @@ ul.clean { padding-left: 18px; margin: 6px 0; }
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .muted { color: var(--muted); }
+
+/* 所有交易列表：標籤多時換行，不擠壓品名 */
+.list-item > div { min-width: 0; }
+.list-item .badge { flex: none; }
+
+/* ---------- 寬螢幕（電腦）：導覽移到上方、內容分左右兩欄 ---------- */
+@media (min-width: 900px) {
+  .phone { max-width: none; }
+  .top { height: 72px; padding: 0 max(32px, calc((100% - 1120px) / 2)); justify-content: flex-start; gap: 16px; }
+  .brand { font-size: 22px; }
+  .logo { width: 40px; height: 40px; font-size: 18px; }
+  .tabs {
+    top: 0; bottom: auto; left: auto; right: max(32px, calc((100% - 1120px) / 2)); transform: none;
+    width: auto; max-width: none; height: 72px; background: transparent; border: 0; z-index: 6;
+  }
+  .tabs a { flex: none; display: flex; align-items: center; padding: 0 20px; font-size: 16px; border-top: 0; border-bottom: 3px solid transparent; }
+  .tabs a.on { border-bottom-color: var(--brand); }
+  main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 32px 32px 64px; }
+  .toast { bottom: 32px; }
+
+  .home { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
+  .home-main { grid-column: 1; grid-row: 1; }
+  .home-result { grid-column: 1; grid-row: 2; }
+  .home-side { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 96px; padding-top: 120px; }
+  .greet { font-size: 52px; }
+  h1 { font-size: 30px; }
+
+  .cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+  .col-side { position: sticky; top: 96px; }
+  .stats { grid-template-columns: repeat(3, minmax(0, 220px)); }
+  .stat b { font-size: 26px; }
+}
 .small { font-size: 13px; }
 .center { text-align: center; }

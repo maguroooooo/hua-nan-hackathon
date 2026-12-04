@@ -86,6 +86,8 @@ function greeting() {
 async function renderHome() {
   const samples = await api("/samples").catch(() => []);
   view.innerHTML = `
+    <div class="home">
+    <div class="home-main">
     <p class="greet">${greeting()}</p>
     <h1>網購有疑慮，先讓 AI 看一下</h1>
     <p class="sub">二手交易、網拍、社群上的賣場都能用。對話、對方傳的連結、付款頁面、匯款帳號、寄件單…覺得怪怪的都丟進來。AI 會告訴你哪裡有問題，需要的話幫你轉給華南銀行防詐專員或 165。</p>
@@ -103,8 +105,10 @@ async function renderHome() {
       ${samples.length ? `<p class="small muted" style="margin-top:12px">沒有對話？試試範例：</p>
       <div class="chips">${samples.map((s) => `<button class="chip" data-sample="${s.key}">${esc(s.title)}</button>`).join("")}</div>` : ""}
     </div>
-    <div id="result"></div>
-    ${trustCard()}`;
+    </div>
+    <div id="result" class="home-result"></div>
+    <div class="home-side">${trustCard()}</div>
+    </div>`;
   $("#shots-thumbs").innerHTML = thumbs(state.images);
 
   $("#role").addEventListener("click", (e) => {
@@ -290,6 +294,8 @@ async function renderTrade(id, role) {
   try { t = await api(`/trades/${id}`); } catch (e) { view.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   const link = `${location.origin}/#/t/${t.id}?as=${role === "buyer" ? "seller" : "buyer"}`;
   view.innerHTML = `
+    <div class="cols">
+    <div class="col-main">
     <div class="row" style="margin-bottom:8px">
       <span class="small muted">Demo：切換視角</span><span class="spacer"></span>
       <div class="seg" style="width:180px">
@@ -307,6 +313,8 @@ async function renderTrade(id, role) {
     <div id="action"></div>
     ${evidenceCard(t)}
     ${concernCard(t, role)}
+    </div>
+    <div class="col-side">
     <div class="card ai-card">
       <div class="row"><h2 style="margin:0">✦ 交易小幫手</h2></div>
       <div class="chips" style="margin:8px 0">${["錢現在在哪裡？", "對方一直沒出貨怎麼辦？", "什麼時候會撥款？"].map((q) => `<button class="chip" data-q="${q}">${q}</button>`).join("")}</div>
@@ -314,7 +322,9 @@ async function renderTrade(id, role) {
       <div id="ask-a"></div>
     </div>
     <div class="card"><h2>交易紀錄</h2><ul class="timeline">${t.events.slice().reverse().map((e) =>
-      `<li><span class="who">${esc(e.who)}</span>${esc(e.text)}<br><span class="time">${esc(e.time)}</span></li>`).join("")}</ul></div>`;
+      `<li><span class="who">${esc(e.who)}</span>${esc(e.text)}<br><span class="time">${esc(e.time)}</span></li>`).join("")}</ul></div>
+    </div>
+    </div>`;
 
   view.querySelectorAll("[data-as]").forEach((b) => b.addEventListener("click", () => (location.hash = `#/t/${t.id}?as=${b.dataset.as}`)));
   const ask = async (q, btn) => busy(btn, "", async () => {
@@ -703,6 +713,9 @@ async function renderOps(openId) {
       <div class="stat"><b>${list.length}</b><span>交易數</span></div>
       <div class="stat"><b style="color:var(--high)">${disputes.length}</b><span>待處理爭議</span></div>
     </div>
+    <div class="cols">
+    <div class="col-main">
+    ${!cases.length && !disputes.length ? `<div class="card center"><p class="muted">目前沒有待處理的爭議或防詐諮詢</p></div>` : ""}
     ${cases.length ? `<div class="card"><h2>防詐諮詢案件（${cases.length}）</h2>${cases.map((c) => `
       <div class="list-item" style="display:block">
         <div class="row">${c.paid ? `<span class="badge high">已匯款・急件</span>` : ""}<span class="badge ${levelClass(c.risk_level)}">${esc(c.risk_level)}</span><b>${esc(c.id)}</b><span class="spacer"></span><span class="small muted">${esc(c.time)}</span></div>
@@ -712,10 +725,14 @@ async function renderOps(openId) {
         <div class="row" style="margin-top:6px"><input id="reply-${c.id}" value="${c.paid ? "已協助通報，請盡快撥打 165 報案並保留匯款紀錄。" : "確認是常見詐騙手法，請不要匯款，建議改用價金保管。"}"><button class="btn" style="flex:none;white-space:nowrap" data-case="${c.id}">回覆</button></div>
       </div>`).join("")}</div>` : ""}
     ${disputes.map((t) => disputeCard(t)).join("")}
+    </div>
+    <div class="col-side">
     <div class="card"><h2>所有交易</h2>${list.length ? list.map((t) => `
       <a class="list-item" href="#/t/${t.id}?as=buyer">
         <div style="flex:1"><b>${esc(t.item)}</b><div class="small muted">$${money(t.price)}｜${t.id}</div></div>
-        <span class="badge ${levelClass(t.risk_level)}">${t.risk_level}</span>${t.shipping?.suspicious && t.status === "shipped" ? `<span class="badge mid">單據疑點</span>` : ""}${(t.concerns || []).some((c) => c.risk_level !== "低") ? `<span class="badge ${t.hold ? "high" : "mid"}">使用者回報</span>` : ""}<span class="badge status">${esc(t.status_label)}</span></a>`).join("") : `<p class="muted">還沒有交易</p>`}</div>`;
+        <span class="badge ${levelClass(t.risk_level)}">${t.risk_level}</span>${t.shipping?.suspicious && t.status === "shipped" ? `<span class="badge mid">單據疑點</span>` : ""}${(t.concerns || []).some((c) => c.risk_level !== "低") ? `<span class="badge ${t.hold ? "high" : "mid"}">使用者回報</span>` : ""}<span class="badge status">${esc(t.status_label)}</span></a>`).join("") : `<p class="muted">還沒有交易</p>`}</div>
+    </div>
+    </div>`;
   view.querySelectorAll("[data-case]").forEach((b) => b.addEventListener("click", (e) => busy(e.currentTarget, "", async () => {
     await api(`/cases/${b.dataset.case}/reply`, { text: $(`#reply-${b.dataset.case}`).value });
     toast("已回覆");
